@@ -177,13 +177,6 @@ async def send_message(session_id: int, body: SendMessageRequest):
         if not chat_session:
             raise HTTPException(status_code=404, detail="Session not found")
 
-        # Save user message
-        session.add(ChatMessage(
-            session_id=session_id,
-            role="user",
-            content=content,
-        ))
-
         # Auto-set title from first user message
         msg_count_result = await session.execute(
             select(func.count(ChatMessage.id)).where(ChatMessage.session_id == session_id)
@@ -191,6 +184,8 @@ async def send_message(session_id: int, body: SendMessageRequest):
         if msg_count_result.scalar() == 0:
             chat_session.title = content[:50]
 
+        user_msg = ChatMessage(session_id=session_id, role="user", content=content)
+        session.add(user_msg)
         # Touch updated_at
         chat_session.updated_at = func.now()
         await session.commit()
@@ -199,7 +194,7 @@ async def send_message(session_id: int, body: SendMessageRequest):
     rag_context = await retrieve_chat_context(content)
 
     # Build messages for LLM
-    messages = await build_chat_messages(session_id, content, rag_context)
+    messages = await build_chat_messages(session_id, content, rag_context, user_msg.id)
 
     # Stream response as SSE
     async def event_stream():

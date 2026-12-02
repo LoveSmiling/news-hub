@@ -1,7 +1,7 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, func, desc, text
+from fastapi import APIRouter, Depends, Query, HTTPException
+from sqlalchemy import select, func, desc, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
@@ -23,35 +23,27 @@ async def search_hot_items(
     db: AsyncSession = Depends(get_db),
 ):
     """Full-text search on hot item titles with optional filters."""
-    # Build tsquery from search terms — use 'simple' config for CJK support
-    # Split query into words and join with &
-    terms = q.strip().split()
-    tsquery_str = " & ".join(terms)
-
-    base = select(HotItem).where(
-        HotItem.title_tsv.op("@@")(func.to_tsquery("simple", tsquery_str))
-    )
-
-    count_query = select(func.count()).select_from(
-        base.subquery()
-    )
+    terms = q.split()
+    if not terms:
+        raise HTTPException(422, "请输入搜索关键词")
+    query = func.plainto_tsquery("simple", q)
+    base = select(HotItem).where(or_(
+        HotItem.title_tsv.op("@@")(query),
+        and_(*(HotItem.title.icontains(term, autoescape=True) for term in terms)),
+    ))
 
     # Apply filters
     if source:
         base = base.where(HotItem.source == source)
-        count_query = select(func.count()).select_from(base.subquery())
     if category:
         base = base.where(HotItem.category == category)
-        count_query = select(func.count()).select_from(base.subquery())
     if start_date:
         base = base.where(HotItem.collected_at >= start_date)
-        count_query = select(func.count()).select_from(base.subquery())
     if end_date:
         base = base.where(HotItem.collected_at <= end_date)
-        count_query = select(func.count()).select_from(base.subquery())
 
     # Get total count
-    total_result = await db.execute(count_query)
+    total_result = await db.execute(select(func.count()).select_from(base.subquery()))
     total = total_result.scalar() or 0
 
     # Get paginated results, ordered by relevance then time
@@ -60,7 +52,7 @@ async def search_hot_items(
             desc(
                 func.ts_rank(
                     HotItem.title_tsv,
-                    func.to_tsquery("simple", tsquery_str),
+                    query,
                 )
             ),
             desc(HotItem.collected_at),

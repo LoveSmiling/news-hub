@@ -2,6 +2,7 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    admin_token: str = ""
     database_url: str = "postgresql+asyncpg://newshub:newshub123@localhost:5432/newshub"
     rsshub_url: str = "http://localhost:1200"
     ollama_url: str = "http://localhost:11434"

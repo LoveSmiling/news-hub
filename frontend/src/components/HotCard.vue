@@ -1,5 +1,6 @@
 <template>
-  <n-card :title="displayName" size="small" hoverable class="hot-card" :bordered="false">
+  <n-card  size="small" hoverable class="hot-card" :bordered="false">
+    <template #header><div class="source-heading"><span class="source-initial" aria-hidden="true">{{ displayName.slice(0,1) }}</span>{{ displayName }}</div></template>
     <template #header-extra>
       <div class="header-extra-wrap">
         <span class="drag-handle" title="拖拽排序">⋮⋮</span>
@@ -13,11 +14,11 @@
           :key="item.id"
           class="hot-item-wrapper"
         >
-          <div class="hot-item" @click="toggleExpand(item.id)">
-            <span class="hot-rank" :class="rankClass(index)">{{ index + 1 }}</span>
+          <button class="hot-item" :aria-expanded="expandedId === item.id" @click="toggleExpand(item.id)">
+            <span class="hot-rank" :class="rankClass(index)">{{ String(item.rank ?? index + 1).padStart(2, '0') }}</span>
             <span class="hot-title" :title="item.title">{{ item.title }}</span>
             <span v-if="item.hot_value" class="hot-value">{{ item.hot_value }}</span>
-          </div>
+          </button>
           <!-- Expanded detail -->
           <div v-if="expandedId === item.id" class="hot-detail">
             <div v-if="item.keywords && item.keywords.length" class="hot-keywords">
@@ -31,7 +32,7 @@
                 :loading="loadingId === item.id"
                 @click.stop="handleGenerateSummary(item)"
               >
-                生成摘要
+                {{ accessToken ? '生成摘要' : '解锁工作台以生成摘要' }}
               </n-button>
             </div>
             <div class="hot-link">
@@ -53,9 +54,12 @@
 </template>
 
 <script setup lang="ts">
+import { articleLink } from '../api/articleLink'
 import { computed, ref, onMounted } from 'vue'
-import { NCard, NTag, NEmpty, NText, NButton } from 'naive-ui'
+import { NCard, NTag, NEmpty, NText, NButton, useMessage } from 'naive-ui'
 import { useOverlayScrollbars } from 'overlayscrollbars-vue'
+import { useRouter } from 'vue-router'
+import { accessToken } from '../api/access'
 import type { HotItem } from '../api'
 import { generateSummary } from '../api'
 import { usePreferenceStore } from '../stores/preference'
@@ -67,6 +71,8 @@ const props = defineProps<{
   items: HotItem[]
 }>()
 
+const router = useRouter()
+const message = useMessage()
 const prefStore = usePreferenceStore()
 const expandedId = ref<number | null>(null)
 const loadingId = ref<number | null>(null)
@@ -88,12 +94,13 @@ function toggleExpand(id: number) {
 }
 
 async function handleGenerateSummary(item: HotItem) {
+  if (!accessToken.value) { await router.push('/chat'); return }
   loadingId.value = item.id
   try {
     const res = await generateSummary(item.id)
     item.summary = res.summary
   } catch {
-    // silently fail
+    message.error('摘要生成失败，请检查工作台权限或模型连接')
   } finally {
     loadingId.value = null
   }
@@ -129,7 +136,8 @@ function rankClass(index: number) {
   return ''
 }
 
-function openLink(url: string, itemId?: number) {
+function openLink(rawUrl: string, itemId?: number) {
+  const url = articleLink(rawUrl)
   if (itemId) prefStore.recordRead(itemId)
   if (url) window.open(url, '_blank', 'noopener,noreferrer')
 }
@@ -269,4 +277,14 @@ function openLink(url: string, itemId?: number) {
 .hot-link {
   text-align: right;
 }
+.hot-card { border-radius:12px; background:var(--front-surface); box-shadow:none; height:auto; align-self:start; }
+.source-heading { display:flex; align-items:center; gap:9px; font-size:16px; font-weight:700; }
+.source-initial { display:grid; place-items:center; height:30px; min-width:30px; border-radius:8px; color:var(--front-accent); background:color-mix(in srgb,var(--front-accent) 10%,transparent); }
+.hot-list { gap:0; }
+.hot-list-scroll { height:265px; }
+.hot-item { width:100%; text-align:left; background:transparent; color:inherit; border:0; border-bottom:1px solid var(--front-border); padding:11px 2px; border-radius:0; font-family:inherit; }
+.hot-title { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.hot-rank { font-family:monospace; }
+.rank-1,.rank-2,.rank-3 { color:var(--front-accent); background:transparent; }
+.hot-value { max-width:65px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>

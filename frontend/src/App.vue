@@ -1,11 +1,9 @@
 <template>
-  <n-config-provider :theme="theme" :locale="zhCN" :date-locale="dateZhCN">
+  <n-config-provider :theme="theme" :theme-overrides="overrides" :locale="zhCN" :date-locale="dateZhCN">
     <n-global-style />
     <n-message-provider>
       <n-dialog-provider>
-        <FrontstageLayout v-if="layoutMode === 'front'" />
-        <AdminWorkspaceLayout v-else-if="layoutMode === 'admin'" />
-        <router-view v-else />
+        <NewsLayout />
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -13,7 +11,7 @@
 
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
+import NewsLayout from './layouts/NewsLayout.vue'
 import {
   NConfigProvider,
   NGlobalStyle,
@@ -23,16 +21,21 @@ import {
   zhCN,
   dateZhCN,
 } from 'naive-ui'
-import FrontstageLayout from './layouts/FrontstageLayout.vue'
-import AdminWorkspaceLayout from './layouts/AdminWorkspaceLayout.vue'
 import { useThemeStore } from './stores/theme'
 
-const route = useRoute()
 const themeStore = useThemeStore()
 
-const layoutMode = computed(() => String(route.meta.layout || 'admin'))
 const theme = computed(() => (themeStore.isDark ? darkTheme : null))
 
+const overrides = computed(() => ({
+  common: {
+    primaryColor: themeStore.isDark ? '#afa8ff' : '#493ac8',
+    primaryColorHover: themeStore.isDark ? '#c6c1ff' : '#6051dc',
+    primaryColorPressed: themeStore.isDark ? '#9d94ff' : '#392ba4',
+    borderRadius: '9px',
+    fontFamily: 'Inter, system-ui, "PingFang SC", sans-serif',
+  },
+}))
 watchEffect(() => {
   document.documentElement.classList.toggle('dark', themeStore.isDark)
 })

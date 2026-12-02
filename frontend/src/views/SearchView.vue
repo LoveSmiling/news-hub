@@ -50,16 +50,16 @@
     </div>
 
     <n-spin :show="loading">
-      <div v-if="hasSearched" class="search-results">
+      <p v-if="loadError" role="alert">{{ loadError }} <n-button @click="fetchResults">重试</n-button></p>
+      <div v-else-if="hasSearched" class="search-results">
         <n-text depth="3" class="result-count">
           共找到 {{ total }} 条结果
         </n-text>
         <div class="result-list">
-          <div
+          <a
             v-for="item in results"
             :key="item.id"
-            class="result-item"
-            @click="openLink(item.url)"
+            class="result-item" :href="articleLink(item.url)" target="_blank" rel="noopener noreferrer"
           >
             <div class="result-header">
               <n-tag :type="categoryType(item.category)" size="small" round>
@@ -73,7 +73,7 @@
             <div v-if="item.hot_value" class="result-hot">
               <n-text depth="3">热度: {{ item.hot_value }}</n-text>
             </div>
-          </div>
+          </a>
         </div>
 
         <div class="pagination" v-if="total > pageSize">
@@ -93,36 +93,34 @@
 </template>
 
 <script setup lang="ts">
+import { articleLink } from '../api/articleLink'
 import { ref, computed, onMounted } from 'vue'
 import {
   NInput, NInputGroup, NButton, NSelect, NDatePicker,
   NTag, NText, NPagination, NEmpty, NSpin, NSpace, NIcon,
 } from 'naive-ui'
 import { SearchOutline as SearchIcon } from '@vicons/ionicons5'
-import { searchHotItems, fetchSources, type HotItem, type SourceInfo } from '../api'
+import { searchHotItems, fetchDirectory, type HotItem, type DirectorySource, type SearchParams } from '../api'
 
 const keyword = ref('')
 const filterSource = ref<string | null>(null)
 const filterCategory = ref<string | null>(null)
 const dateRange = ref<[number, number] | null>(null)
+const loadError = ref('')
+let latestRequest = 0
 const results = ref<HotItem[]>([])
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = 20
 const loading = ref(false)
 const hasSearched = ref(false)
-const sources = ref<SourceInfo[]>([])
+const sources = ref<DirectorySource[]>([])
 
 const sourceOptions = computed(() =>
   sources.value.map(s => ({ label: s.display_name, value: s.name }))
 )
 
-const categoryOptions = [
-  { label: '综合', value: '综合' },
-  { label: '科技', value: '科技' },
-  { label: '娱乐', value: '娱乐' },
-  { label: '新闻', value: '新闻' },
-]
+const categoryOptions = computed(() => [...new Set(sources.value.map(s => s.category).filter((value): value is string => !!value))].map(value => ({label:value,value})))
 
 const dateShortcuts = {
   '今天': () => {
@@ -153,9 +151,7 @@ function formatTime(iso: string) {
   })
 }
 
-function openLink(url: string) {
-  if (url) window.open(url, '_blank', 'noopener,noreferrer')
-}
+
 
 async function doSearch() {
   if (!keyword.value.trim()) return
@@ -166,9 +162,11 @@ async function doSearch() {
 }
 
 async function fetchResults() {
+  const request = ++latestRequest
+  loadError.value = ''
   loading.value = true
   try {
-    const params: Record<string, any> = {
+    const params: SearchParams = {
       q: keyword.value.trim(),
       page: currentPage.value,
       size: pageSize,
@@ -177,15 +175,18 @@ async function fetchResults() {
     if (filterCategory.value) params.category = filterCategory.value
     if (dateRange.value) {
       params.start_date = new Date(dateRange.value[0]).toISOString()
-      params.end_date = new Date(dateRange.value[1]).toISOString()
+      const end = new Date(dateRange.value[1])
+      end.setHours(23, 59, 59, 999)
+      params.end_date = end.toISOString()
     }
     const res = await searchHotItems(params)
+    if (request !== latestRequest) return
     results.value = res.items
     total.value = res.total
   } catch (e) {
-    console.error('Search failed:', e)
+    if (request === latestRequest) loadError.value = '搜索暂时失败，请重试。'
   } finally {
-    loading.value = false
+    if (request === latestRequest) loading.value = false
   }
 }
 
@@ -195,7 +196,7 @@ function onPageChange() {
 
 onMounted(async () => {
   try {
-    sources.value = await fetchSources()
+    sources.value = await fetchDirectory()
   } catch (e) {
     console.error('Failed to load sources:', e)
   }
@@ -248,6 +249,7 @@ onMounted(async () => {
 }
 
 .result-item {
+  display:block;
   padding: 14px 16px;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -287,4 +289,7 @@ onMounted(async () => {
   justify-content: center;
   margin-top: 24px;
 }
+.search-hero { border:0; background:transparent; padding:0; margin-bottom:24px; }
+.search-hero h2 { font-size:clamp(28px,3vw,44px); letter-spacing:-.05em; }
+.result-item { color:inherit; text-decoration:none; }
 </style>

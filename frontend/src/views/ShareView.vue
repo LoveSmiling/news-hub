@@ -24,7 +24,6 @@
       <!-- Content -->
       <article v-else-if="briefing" class="share-article">
         <header class="share-header">
-          <div class="share-dots">·  ·  ·</div>
           <h1>{{ briefing.title }}</h1>
           <div class="share-meta">
             {{ formatDate(briefing.created_at) }} · {{ typeLabel(briefing.brief_type) }}
@@ -39,7 +38,7 @@
           <h2>引用来源</h2>
           <ol>
             <li v-for="(item, i) in briefing.items" :key="i">
-              <a :href="item.url" target="_blank" rel="noopener">{{ item.title }}</a>
+              <a :href="articleLink(item.url)" target="_blank" rel="noopener">{{ item.title }}</a>
               <span class="ref-source"> — {{ item.source_display_name || item.source }}</span>
             </li>
           </ol>
@@ -50,7 +49,6 @@
       <footer class="share-footer">
         <hr />
         <div class="footer-brand">
-          <span class="footer-icon">🔥</span>
           <span>Powered by <a href="/" class="brand-link">NewsHub</a></span>
           <span class="footer-sep">·</span>
           <a href="/" class="brand-link">查看更多热点简报 →</a>
@@ -61,7 +59,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { articleLink } from '../api/articleLink'
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import { getSharedBriefing, type SharedBriefing } from '../api'
@@ -88,28 +87,32 @@ function renderMarkdown(text: string) {
   return md.render(cleaned)
 }
 
-onMounted(async () => {
-  const token = route.params.token as string
+watch(() => String(route.params.token), async (token, _, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  loading.value = true
+  error.value = ''
+  briefing.value = null
   try {
-    briefing.value = await getSharedBriefing(token)
+    const result = await getSharedBriefing(token)
+    if (active) briefing.value = result
   } catch (e: any) {
+    if (!active) return
     if (e.response?.status === 410) {
       error.value = 'expired'
     } else {
       error.value = 'not_found'
     }
   } finally {
-    loading.value = false
+    if (active) loading.value = false
   }
-})
+}, { immediate: true })
 </script>
 
 <style scoped>
 .share-page {
   min-height: 100vh;
-  background:
-    radial-gradient(780px 360px at 50% -8%, rgba(241, 77, 66, 0.12), transparent 58%),
-    var(--front-bg);
+  background:var(--front-bg);
   color: var(--front-text);
   font-family: var(--app-font);
 }
@@ -154,7 +157,7 @@ onMounted(async () => {
   font-size: 22px;
   font-weight: 600;
   margin: 0 0 12px;
-  color: #333;
+  color:var(--front-text);
 }
 .share-error p {
   font-size: 15px;

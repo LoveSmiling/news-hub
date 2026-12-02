@@ -19,13 +19,14 @@ services:
         PIP_EXTRA_INDEX_URL: ${PIP_EXTRA_INDEX_URL:-https://pypi.org/simple}
     container_name: newshub-app
     restart: unless-stopped
-    ports:
-      - "8888:8888"
+    expose:
+      - "8888"
     depends_on:
       db:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-newshub}:${POSTGRES_PASSWORD:-newshub123}@db:5432/${POSTGRES_DB:-newshub}
+      - ADMIN_TOKEN=${ADMIN_TOKEN:-}
       - RSSHUB_URL=http://rsshub:1200
     networks:
       - newshub_net

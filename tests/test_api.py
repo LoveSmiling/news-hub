@@ -4,6 +4,15 @@ from unittest.mock import AsyncMock, patch, MagicMock
 from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
+from app.config import settings
+
+
+@pytest.fixture(autouse=True)
+def test_access(monkeypatch):
+    monkeypatch.setattr(settings, "admin_token", "test-secret")
+    yield
+    app.dependency_overrides.clear()
+
 
 
 # Patch scheduler before importing app
@@ -16,7 +25,7 @@ with patch("app.scheduler.jobs.setup_scheduler"), \
 
 
 def make_mock_source(name="weibo", display_name="微博", category="综合", status="active"):
-    source = MagicMock()
+    source = MagicMock(spec=["id","name","display_name","category","status","last_collected_at"])
     source.id = 1
     source.name = name
     source.display_name = display_name
@@ -27,7 +36,7 @@ def make_mock_source(name="weibo", display_name="微博", category="综合", sta
 
 
 def make_mock_item(id=1, source="weibo", title="测试标题", rank=1):
-    item = MagicMock()
+    item = MagicMock(spec=["id","source","title","url","rank","hot_value","category","created_at","collected_at"])
     item.id = id
     item.source = source
     item.title = title
@@ -64,7 +73,7 @@ class TestSourcesEndpoint:
         app.dependency_overrides[get_db] = override_get_db
 
         client = TestClient(app)
-        response = client.get("/api/sources")
+        response = client.get("/api/sources", headers={"Authorization": "Bearer test-secret"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 1
@@ -87,7 +96,7 @@ class TestSourcesEndpoint:
         app.dependency_overrides[get_db] = override_get_db
 
         client = TestClient(app)
-        response = client.get("/api/sources")
+        response = client.get("/api/sources", headers={"Authorization": "Bearer test-secret"})
         assert response.status_code == 200
         assert response.json() == []
 
@@ -99,20 +108,10 @@ class TestHotEndpoint:
         mock_source = make_mock_source()
         mock_item = make_mock_item()
 
-        # Source query result
-        source_result = MagicMock()
-        source_result.scalars.return_value.all.return_value = [mock_source]
-
-        # Latest time result
-        latest_result = MagicMock()
-        latest_result.scalar.return_value = datetime(2024, 1, 1, tzinfo=timezone.utc)
-
-        # Items result
-        items_result = MagicMock()
-        items_result.scalars.return_value.all.return_value = [mock_item]
-
+        rows = MagicMock()
+        rows.all.return_value = [(mock_source, mock_item)]
         mock_session = AsyncMock()
-        mock_session.execute.side_effect = [source_result, latest_result, items_result]
+        mock_session.execute.return_value = rows
 
         async def override_get_db():
             yield mock_session
@@ -129,3 +128,25 @@ class TestHotEndpoint:
         assert len(data[0]["items"]) == 1
 
         app.dependency_overrides.clear()
+
+def test_admin_requires_valid_token():
+    client = TestClient(app)
+    for path in ["/api/sources", "/api/admin/session", "/api/chat/sessions", "/api/ai-config"]:
+        assert client.get(path).status_code == 401
+    assert client.get("/api/admin/session", headers={"Authorization": "Bearer incorrect"}).status_code == 401
+
+
+def test_unconfigured_admin_is_locked(monkeypatch):
+    monkeypatch.setattr(settings, "admin_token", "")
+    assert TestClient(app).get("/api/admin/session").status_code == 503
+
+
+@pytest.mark.parametrize("path, payload", [
+    ("/api/briefings/1/share", {"expires_in": "invalid"}),
+    ("/api/briefings/generate", {"type": "daily", "date": "2026-02-31"}),
+    ("/api/sources", {"name": "bad", "display_name": "bad", "category": "test", "schedule": "bad"}),
+])
+def test_invalid_settings_rejected_before_write(path, payload):
+    client = TestClient(app)
+    response = client.post(path, headers={"Authorization": "Bearer test-secret"}, json=payload)
+    assert response.status_code == 422

@@ -1,6 +1,17 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from apscheduler.triggers.cron import CronTrigger
+from pydantic import AfterValidator, BaseModel, Field
+
+
+def validate_schedule(value: str) -> str:
+    CronTrigger.from_crontab(value)
+    return value
+
+
+Schedule = Annotated[str, AfterValidator(validate_schedule)]
 
 
 class HotItemResponse(BaseModel):
@@ -43,7 +54,7 @@ class SourceCreate(BaseModel):
     type: str = Field(default="rsshub", pattern=r"^(rsshub|rss)$")
     route: str = Field(default="", max_length=200)
     url: str = Field(default="", max_length=500)
-    schedule: str = Field(default="*/10 * * * *", max_length=50)
+    schedule: Schedule = Field(default="*/10 * * * *", max_length=50)
     max_items: int = Field(default=30, ge=1, le=200)
 
 
@@ -53,7 +64,7 @@ class SourceUpdate(BaseModel):
     type: str | None = Field(default=None, pattern=r"^(rsshub|rss)$")
     route: str | None = Field(default=None, max_length=200)
     url: str | None = Field(default=None, max_length=500)
-    schedule: str | None = Field(default=None, max_length=50)
+    schedule: Schedule | None = Field(default=None, max_length=50)
     max_items: int | None = Field(default=None, ge=1, le=200)
 
 

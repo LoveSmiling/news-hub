@@ -33,7 +33,7 @@
         clearable
         size="small"
         style="width: 120px"
-        :options="[{ label: 'Active', value: 'active' }, { label: 'Pending', value: 'pending' }, { label: 'Disabled', value: 'disabled' }, { label: 'Error', value: 'error' }]"
+        :options="[{ label: '已启用', value: 'active' }, { label: '待采集', value: 'pending' }, { label: '已停用', value: 'disabled' }, { label: '异常', value: 'error' }]"
       />
     </n-space>
 
@@ -61,7 +61,7 @@
     </n-spin>
 
     <!-- Add/Edit Dialog -->
-    <n-modal v-model:show="dialogVisible" :mask-closable="false" style="width: 600px">
+    <n-modal v-model:show="dialogVisible" :mask-closable="false" style="width: min(600px, 94vw)">
       <n-card :title="editingSource ? '编辑源' : '新增源'" closable @close="dialogVisible = false">
         <n-form
           ref="formRef"
@@ -77,7 +77,8 @@
             <n-input v-model:value="formData.display_name" placeholder="显示名称，如 V2EX 热门" />
           </n-form-item>
           <n-form-item label="类型" path="type">
-            <n-radio-group v-model:value="formData.type">
+            <span v-if="editingSource?.type === 'custom'">自定义采集器</span>
+            <n-radio-group v-else v-model:value="formData.type">
               <n-radio value="rsshub">RSSHub</n-radio>
               <n-radio value="rss">外部 RSS</n-radio>
             </n-radio-group>
@@ -115,7 +116,7 @@
           </template>
           <div v-if="previewResult.success">
             <div v-for="(item, i) in previewResult.items" :key="i" style="margin-bottom: 6px; font-size: 13px">
-              {{ i + 1 }}. <a :href="item.url" target="_blank" style="color: var(--n-text-color)">{{ item.title }}</a>
+              {{ i + 1 }}. <a :href="articleLink(item.url)" target="_blank" style="color: var(--n-text-color)">{{ item.title }}</a>
             </div>
           </div>
         </n-card>
@@ -205,6 +206,7 @@
 </template>
 
 <script setup lang="ts">
+import { articleLink } from '../api/articleLink'
 import { ref, computed, onMounted, h } from 'vue'
 import {
   NSpace, NH2, NButton, NCard, NDataTable, NSelect, NModal, NForm, NFormItem,
@@ -295,10 +297,10 @@ function cronToText(cron: string): string {
 
 // --- Status Tag ---
 const statusMap: Record<string, { type: 'success' | 'warning' | 'default' | 'error'; label: string }> = {
-  active: { type: 'success', label: 'Active' },
-  pending: { type: 'warning', label: 'Pending' },
-  disabled: { type: 'default', label: 'Disabled' },
-  error: { type: 'error', label: 'Error' },
+  active: { type: 'success', label: '已启用' },
+  pending: { type: 'warning', label: '待采集' },
+  disabled: { type: 'default', label: '已停用' },
+  error: { type: 'error', label: '异常' },
 }
 
 // --- Table Columns ---
@@ -382,7 +384,7 @@ async function handleSave() {
       await updateSource(editingSource.value.id, {
         display_name: formData.value.display_name,
         category: formData.value.category,
-        type: formData.value.type,
+        ...(editingSource.value.type === 'custom' ? {} : { type: formData.value.type }),
         route: formData.value.route,
         url: formData.value.url,
         schedule: formData.value.schedule,

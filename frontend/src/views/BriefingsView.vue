@@ -123,7 +123,7 @@
                 <n-list-item v-for="item in detailData.items" :key="item.id">
                   <n-space :size="8" align="center">
                     <n-tag size="tiny" :bordered="false">{{ item.source_display_name || item.source }}</n-tag>
-                    <n-a :href="item.url" target="_blank">{{ item.title }}</n-a>
+                    <n-a :href="articleLink(item.url)" target="_blank">{{ item.title }}</n-a>
                   </n-space>
                 </n-list-item>
               </n-list>
@@ -144,7 +144,7 @@
     </n-modal>
 
     <!-- Share Dialog -->
-    <n-modal v-model:show="showShareDialog" style="width: 460px">
+    <n-modal v-model:show="showShareDialog" style="width: min(460px, 94vw)">
       <n-card title="分享简报" closable @close="showShareDialog = false">
         <n-space vertical :size="16">
           <!-- Expiration selector -->
@@ -154,7 +154,7 @@
               <n-radio-button value="1d">1天</n-radio-button>
               <n-radio-button value="7d">7天</n-radio-button>
               <n-radio-button value="30d">30天</n-radio-button>
-              <n-radio-button :value="null">永久</n-radio-button>
+              <n-radio-button value="permanent">永久</n-radio-button>
             </n-radio-group>
           </div>
 
@@ -188,6 +188,7 @@
 </template>
 
 <script setup lang="ts">
+import { articleLink } from '../api/articleLink'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -198,7 +199,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { SyncOutline as SyncIcon } from '@vicons/ionicons5'
-import axios from 'axios'
+import { api } from '../api/access'
 import MarkdownIt from 'markdown-it'
 import { fetchSources, createShare, deleteShare } from '../api'
 
@@ -256,7 +257,7 @@ function typeLabel(t: string) {
   return m[t] || t
 }
 function typeTagType(t: string) {
-  const m: Record<string, string> = { source: 'info', daily: 'success', topic: 'warning', custom: 'default' }
+  const m: Record<string, 'info' | 'success' | 'warning' | 'default'> = { source: 'info', daily: 'success', topic: 'warning', custom: 'default' }
   return m[t] || 'default'
 }
 function statusLabel(s: string) {
@@ -264,7 +265,7 @@ function statusLabel(s: string) {
   return m[s] || s
 }
 function statusTagType(s: string) {
-  const m: Record<string, string> = { done: 'success', generating: 'info', pending: 'default', failed: 'error' }
+  const m: Record<string, 'info' | 'success' | 'default' | 'error'> = { done: 'success', generating: 'info', pending: 'default', failed: 'error' }
   return m[s] || 'default'
 }
 function formatTime(t: string) {
@@ -284,7 +285,7 @@ async function loadList() {
     const params: any = { limit: 50, offset: 0 }
     if (filterType.value) params.type = filterType.value
     if (filterStatus.value) params.status = filterStatus.value
-    const { data } = await axios.get('/api/briefings', { params })
+    const { data } = await api.get('/briefings', { params })
     briefings.value = data.items
   } catch (e: any) {
     message.error('加载简报列表失败')
@@ -299,7 +300,7 @@ async function openDetail(id: number) {
   detailData.value = null
   stopPoll()
   try {
-    const { data } = await axios.get(`/api/briefings/${id}`)
+    const { data } = await api.get(`/briefings/${id}`)
     detailData.value = data
     if (data.status === 'generating') {
       startPoll(id)
@@ -314,7 +315,7 @@ async function openDetail(id: number) {
 function startPoll(id: number) {
   pollTimer = setInterval(async () => {
     try {
-      const { data } = await axios.get(`/api/briefings/${id}`)
+      const { data } = await api.get(`/briefings/${id}`)
       detailData.value = data
       if (data.status !== 'generating') {
         stopPoll()
@@ -344,7 +345,7 @@ async function handleGenerate() {
 
   generating.value = true
   try {
-    await axios.post('/api/briefings/generate', body)
+    await api.post('/briefings/generate', body)
     message.success('简报生成已触发')
     await loadList()
   } catch (e: any) {
@@ -356,7 +357,7 @@ async function handleGenerate() {
 
 async function handleDelete(id: number) {
   try {
-    await axios.delete(`/api/briefings/${id}`)
+    await api.delete(`/briefings/${id}`)
     message.success('已删除')
     briefings.value = briefings.value.filter(b => b.id !== id)
   } catch {
@@ -366,7 +367,7 @@ async function handleDelete(id: number) {
 
 // ── Share ──
 const showShareDialog = ref(false)
-const shareExpiresIn = ref<string | null>('7d')
+const shareExpiresIn = ref('7d')
 const shareLoading = ref(false)
 const currentShareUrl = ref('')
 const currentShareExpires = ref<string | null>(null)
@@ -394,7 +395,7 @@ async function handleCreateOrUpdateShare() {
   if (!detailData.value) return
   shareLoading.value = true
   try {
-    const res = await createShare(detailData.value.id, shareExpiresIn.value)
+    const res = await createShare(detailData.value.id, shareExpiresIn.value === 'permanent' ? null : shareExpiresIn.value)
     currentShareUrl.value = `${window.location.origin}${res.share_url}`
     currentShareExpires.value = res.expires_at
     detailData.value.share_token = res.share_token

@@ -82,7 +82,7 @@ async def retrieve_chat_context(query: str, limit: int = 10) -> list[dict]:
                     .where(
                         or_(
                             func.lower(HotItem.title).contains(kw_lower),
-                            HotItem.keywords.op("@>")(f'["{query}"]'),
+                            HotItem.keywords.contains([query]),
                         )
                     )
                     .order_by(HotItem.collected_at.desc())
@@ -109,6 +109,7 @@ async def build_chat_messages(
     session_id: int,
     user_message: str,
     rag_context: list[dict],
+    message_id: int,
 ) -> list[dict]:
     """Assemble the message list for the LLM: system + history + user."""
     # Format RAG context into text
@@ -127,8 +128,8 @@ async def build_chat_messages(
     async with async_session() as session:
         result = await session.execute(
             select(ChatMessage)
-            .where(ChatMessage.session_id == session_id)
-            .order_by(ChatMessage.created_at.desc())
+            .where(ChatMessage.session_id == session_id, ChatMessage.id < message_id)
+            .order_by(ChatMessage.id.desc())
             .limit(MAX_HISTORY_ROUNDS * 2)
         )
         history_rows = list(reversed(result.scalars().all()))

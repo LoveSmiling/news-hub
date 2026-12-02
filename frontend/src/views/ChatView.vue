@@ -3,7 +3,7 @@
     <!-- Sidebar -->
     <div class="chat-sidebar">
       <div class="sidebar-header">
-        <n-button type="primary" block @click="createSession">
+        <n-button type="primary" block :disabled="streaming" @click="createSession">
           <template #icon><n-icon><add-icon /></n-icon></template>
           新建对话
         </n-button>
@@ -91,11 +91,12 @@
 </template>
 
 <script setup lang="ts">
+import { apiFetch } from '../api/access'
 import { ref, nextTick, onMounted } from 'vue'
 import { NButton, NIcon, NInput, NEmpty, useMessage, useDialog } from 'naive-ui'
 import { AddCircleOutline as AddIcon, TrashOutline as TrashIcon } from '@vicons/ionicons5'
 import MarkdownIt from 'markdown-it'
-import axios from 'axios'
+import { api } from '../api/access'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -141,7 +142,7 @@ function scrollToBottom() {
 
 async function loadSessions() {
   try {
-    const { data } = await axios.get('/api/chat/sessions')
+    const { data } = await api.get('/chat/sessions')
     sessions.value = data
   } catch {
     message.error('加载对话列表失败')
@@ -150,7 +151,7 @@ async function loadSessions() {
 
 async function createSession() {
   try {
-    const { data } = await axios.post('/api/chat/sessions', {})
+    const { data } = await api.post('/chat/sessions', {})
     sessions.value.unshift(data)
     selectSession(data.id)
   } catch {
@@ -159,9 +160,11 @@ async function createSession() {
 }
 
 async function selectSession(id: number) {
+  if (streaming.value) return
   currentSessionId.value = id
   try {
-    const { data } = await axios.get(`/api/chat/sessions/${id}`)
+    const { data } = await api.get(`/chat/sessions/${id}`)
+    if (currentSessionId.value !== id) return
     messages.value = data.messages.map((m: any) => ({ role: m.role, content: m.content }))
     scrollToBottom()
   } catch {
@@ -170,6 +173,7 @@ async function selectSession(id: number) {
 }
 
 function confirmDelete(id: number) {
+  if (streaming.value) return
   dialog.warning({
     title: '删除对话',
     content: '确定要删除这个对话吗？',
@@ -181,7 +185,7 @@ function confirmDelete(id: number) {
 
 async function deleteSession(id: number) {
   try {
-    await axios.delete(`/api/chat/sessions/${id}`)
+    await api.delete(`/chat/sessions/${id}`)
     sessions.value = sessions.value.filter((s) => s.id !== id)
     if (currentSessionId.value === id) {
       currentSessionId.value = null
@@ -195,7 +199,7 @@ async function deleteSession(id: number) {
 // ── Send Message + SSE ──
 
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter' && !e.shiftKey) {
+  if (!e.isComposing && e.keyCode !== 229 && e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
     if (inputText.value.trim() && !streaming.value) {
       sendMessage()
@@ -215,7 +219,7 @@ async function sendMessage() {
   streamContent.value = ''
 
   try {
-    const response = await fetch(`/api/chat/sessions/${currentSessionId.value}/messages`, {
+    const response = await apiFetch(`/chat/sessions/${currentSessionId.value}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content }),
@@ -391,7 +395,7 @@ onMounted(() => {
 }
 
 .message-bubble.user {
-  background: linear-gradient(135deg, #1fa96a, #178f6a);
+  background: #493ac8;
   color: #fff;
   border-bottom-right-radius: 4px;
 }

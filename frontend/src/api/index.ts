@@ -1,9 +1,4 @@
-import axios from 'axios'
-
-const api = axios.create({
-  baseURL: '/api',
-  timeout: 10000,
-})
+import { api } from './access'
 
 export interface HotItem {
   id: number
@@ -48,8 +43,14 @@ export async function fetchGroupedHot(category?: string): Promise<GroupedHot[]> 
 }
 
 export async function fetchHotBySource(source: string, page = 1, size = 50): Promise<{ items: HotItem[]; total: number }> {
-  const { data } = await api.get(`/hot/${source}`, { params: { page, size } })
+  const { data } = await api.get(`/hot/${source}`, { params: { page, page_size: size } })
   return data
+}
+
+export type DirectorySource = Pick<SourceInfo, 'name' | 'display_name' | 'category'>
+
+export async function fetchDirectory(): Promise<DirectorySource[]> {
+  return (await api.get('/directory')).data
 }
 
 export async function fetchSources(): Promise<SourceInfo[]> {
@@ -122,8 +123,7 @@ export async function fetchRecommendations(
   const { data } = await api.post('/recommend', {
     categories,
     read_item_ids: readItemIds,
-    limit,
-  })
+  }, { params: { limit } })
   return data
 }
 
@@ -412,7 +412,7 @@ export interface SharedBriefing {
   content: string | null
   created_at: string
   completed_at: string | null
-  items: { id: number; title: string; source: string; url: string }[]
+  items: { id: number; title: string; source: string; source_display_name: string; url: string }[]
 }
 
 export async function createShare(briefingId: number, expiresIn: string | null = '7d'): Promise<ShareResponse> {

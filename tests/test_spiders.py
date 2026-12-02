@@ -105,9 +105,8 @@ class TestRSSSpider:
             mock_client.__aexit__ = AsyncMock(return_value=False)
             MockClient.return_value = mock_client
 
-            items = await spider.fetch()
-
-        assert items == []
+            with pytest.raises(httpx.HTTPError):
+                await spider.fetch()
 
     @pytest.mark.asyncio
     async def test_fetch_handles_malformed_feed(self):
@@ -125,10 +124,8 @@ class TestRSSSpider:
             mock_client.__aexit__ = AsyncMock(return_value=False)
             MockClient.return_value = mock_client
 
-            items = await spider.fetch()
-
-        # feedparser is lenient, may return 0 items but shouldn't crash
-        assert isinstance(items, list)
+            with pytest.raises(ValueError):
+                await spider.fetch()
 
     def test_feed_url_construction(self):
         config = make_config(route="/weibo/search/hot")

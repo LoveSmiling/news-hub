@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
 from app.models.ai_config import AIConfig
+from app.services.ai.llm_client import provider_url
 from app.services.ai.config_service import invalidate_cache
 
 router = APIRouter(prefix="/api/ai-config", tags=["ai-config"])
@@ -199,7 +200,7 @@ async def _test_llm(row) -> TestResult:
     """Send a tiny chat completion to verify the LLM endpoint."""
     import time
     client = AsyncOpenAI(
-        base_url=f"{row.api_base.rstrip('/')}/v1",
+        base_url=provider_url(row.api_base),
         api_key=row.api_key or "no-key",
         timeout=15.0,
     )
@@ -223,7 +224,7 @@ async def _test_embedding(row) -> TestResult:
     """Send a tiny embedding request to verify the endpoint."""
     import time
     client = AsyncOpenAI(
-        base_url=f"{row.api_base.rstrip('/')}/v1",
+        base_url=provider_url(row.api_base),
         api_key=row.api_key or "no-key",
         timeout=15.0,
     )
@@ -235,6 +236,9 @@ async def _test_embedding(row) -> TestResult:
         )
         latency = round((time.monotonic() - t0) * 1000, 1)
         dim = len(resp.data[0].embedding)
+        from app.services.ai.embedder import EMBED_DIM
+        if dim != EMBED_DIM:
+            return TestResult(success=False, message=f"模型输出 {dim} 维，当前知识库需要 {EMBED_DIM} 维", latency_ms=latency)
         return TestResult(success=True, message=f"Embedding 正常 (维度: {dim})", latency_ms=latency)
     except Exception as e:
         latency = round((time.monotonic() - t0) * 1000, 1)

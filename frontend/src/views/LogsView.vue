@@ -200,7 +200,7 @@ const logPage = ref(1)
 const logPageSize = ref(50)
 const logTotal = ref(0)
 const filterAction = ref<string | null>(null)
-const filterSuccess = ref<boolean | null>(null)
+const filterSuccess = ref<string | null>(null)
 
 const actionFilterOptions = [
   { label: '关键词提取', value: 'keyword_extract' },
@@ -212,8 +212,8 @@ const actionFilterOptions = [
 ]
 
 const successFilterOptions = [
-  { label: '成功', value: true },
-  { label: '失败', value: false },
+  { label: '成功', value: 'true' },
+  { label: '失败', value: 'false' },
 ]
 
 function actionLabel(action: string): string {
@@ -263,7 +263,7 @@ async function loadLogs() {
   try {
     const params: any = { hours: statsHours.value, page: logPage.value, page_size: logPageSize.value }
     if (filterAction.value) params.action = filterAction.value
-    if (filterSuccess.value !== null && filterSuccess.value !== undefined) params.success = filterSuccess.value
+    if (filterSuccess.value !== null && filterSuccess.value !== undefined) params.success = filterSuccess.value === 'true'
     const res = await fetchLogs(params)
     logs.value = res.items
     logTotal.value = res.total

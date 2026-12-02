@@ -20,18 +20,18 @@ class RSSSpider(BaseSpider):
 
     async def fetch(self) -> list[SpiderItem]:
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
                 response = await client.get(self.feed_url)
                 response.raise_for_status()
         except httpx.HTTPError as e:
             logger.error("Failed to fetch RSS feed for %s: %s", self.config.name, e)
-            return []
+            raise
 
         feed = feedparser.parse(response.text)
 
         if feed.bozo and not feed.entries:
             logger.warning("Malformed feed for %s: %s", self.config.name, feed.bozo_exception)
-            return []
+            raise ValueError("订阅内容无法解析为 RSS 或 Atom")
 
         items: list[SpiderItem] = []
         max_items = self.config.max_items
@@ -40,7 +40,7 @@ class RSSSpider(BaseSpider):
             title = entry.get("title", "").strip()
             link = entry.get("link", "").strip()
 
-            if not title or not link:
+            if not title or not link.lower().startswith(("http://", "https://")):
                 continue
 
             items.append(

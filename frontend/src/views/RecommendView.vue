@@ -41,23 +41,25 @@
     </n-card>
 
     <n-card size="small" title="偏好设置" style="margin-top: 8px">
-      <n-text depth="3" style="font-size: 13px; display: block; margin-bottom: 8px">
-        前往设置页配置分类偏好以获得更精准的推荐
-      </n-text>
-      <n-button size="small" @click="router.push('/settings')">前往设置</n-button>
+      <n-space><n-button v-for="name in categories" :key="name" :type="prefStore.preferredCategories.includes(name) ? 'primary' : 'default'" :aria-pressed="prefStore.preferredCategories.includes(name)" size="small" @click="changePreference(name)">{{ name }}</n-button></n-space>
     </n-card>
   </n-space>
 </template>
 
 <script setup lang="ts">
+import { articleLink } from '../api/articleLink'
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { fetchDirectory } from '../api'
 import { NSpace, NH2, NCard, NTag, NText, NButton, NEmpty, NSpin } from 'naive-ui'
 import type { HotItem } from '../api'
 import { fetchRecommendations } from '../api'
 import { usePreferenceStore } from '../stores/preference'
 
-const router = useRouter()
+const categories = ref<string[]>([])
+async function changePreference(name: string) {
+  prefStore.toggleCategory(name)
+  await loadRecommendations()
+}
 const prefStore = usePreferenceStore()
 
 const items = ref<HotItem[]>([])
@@ -80,10 +82,15 @@ async function loadRecommendations() {
 
 function handleClick(item: HotItem) {
   prefStore.recordRead(item.id)
-  if (item.url) window.open(item.url, '_blank', 'noopener,noreferrer')
+  const url = articleLink(item.url)
+  if (url) window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-onMounted(loadRecommendations)
+onMounted(async () => {
+  await Promise.all([loadRecommendations(), fetchDirectory().then(rows => {
+    categories.value = [...new Set([...prefStore.preferredCategories, ...rows.map(row => row.category || '其他')])]
+  })])
+})
 </script>
 
 <style scoped>

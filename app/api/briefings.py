@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import logging
 import secrets
+from datetime import date as CalendarDate
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -63,7 +64,7 @@ class BriefingDetail(BriefingSummary):
 class GenerateRequest(BaseModel):
     type: str  # source / daily / topic / custom
     source: str | None = None
-    date: str | None = None
+    date: CalendarDate | None = None
     keyword: str | None = None
     hours: int = 72
     item_ids: list[int] | None = None
@@ -140,9 +141,10 @@ async def get_briefing(briefing_id: int) -> BriefingDetail:
 async def trigger_generate(req: GenerateRequest) -> BriefingSummary:
     """Trigger async briefing generation. Returns immediately."""
     # Build scope_params for duplicate check
+    target_date = (req.date or datetime.now(timezone.utc).date()).isoformat()
     scope_map = {
-        "source": {"source": req.source, "date": req.date},
-        "daily": {"date": req.date},
+        "source": {"source": req.source, "date": target_date},
+        "daily": {"date": target_date},
         "topic": {"keyword": req.keyword, "hours": req.hours},
         "custom": {"item_ids": req.item_ids},
     }
@@ -157,9 +159,9 @@ async def trigger_generate(req: GenerateRequest) -> BriefingSummary:
     if req.type == "source":
         if not req.source:
             raise HTTPException(400, "source is required for type=source")
-        briefing = await generate_source_briefing(req.source, req.date)
+        briefing = await generate_source_briefing(req.source, target_date)
     elif req.type == "daily":
-        briefing = await generate_daily_briefing(req.date)
+        briefing = await generate_daily_briefing(target_date)
     elif req.type == "topic":
         if not req.keyword:
             raise HTTPException(400, "keyword is required for type=topic")
@@ -201,7 +203,7 @@ _EXPIRES_MAP = {
 
 
 class ShareRequest(BaseModel):
-    expires_in: str | None = "7d"  # "1d" / "7d" / "30d" / null (permanent)
+    expires_in: Literal["1d", "7d", "30d"] | None = "7d"  # "1d" / "7d" / "30d" / null (permanent)
 
 
 class ShareResponse(BaseModel):

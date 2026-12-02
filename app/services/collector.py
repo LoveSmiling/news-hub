@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -83,7 +83,7 @@ def _load_custom_spider(config: SourceConfig, rsshub_url: str):
 async def collect_source(source_name: str) -> int:
     """Collect data from a single source (by name) and save to database.
 
-    Reads full configuration from DB. Returns the number of new/updated items.
+    Reads full configuration from DB. Returns the number of newly inserted items.
     """
     async with async_session() as session:
         result = await session.execute(
@@ -91,8 +91,8 @@ async def collect_source(source_name: str) -> int:
         )
         source = result.scalar_one_or_none()
 
-    if not source:
-        logger.error("Source %s not found in DB, skipping collection", source_name)
+    if not source or source.status == "disabled":
+        logger.info("Skipping missing or disabled source %s", source_name)
         return 0
 
     source_config = _source_to_config(source)
@@ -102,24 +102,35 @@ async def collect_source(source_name: str) -> int:
         items = await spider.fetch()
     except Exception:
         logger.exception("Error fetching source %s", source_config.name)
-        return 0
+        raise
 
     if not items:
         logger.warning("No items fetched for %s", source_name)
         return 0
 
-    collected_at = datetime.now(timezone.utc)
     count = 0
 
     async with async_session() as session:
+        source = await session.scalar(select(Source).where(Source.name == source_name).with_for_update())
+        if not source or source.status == "disabled":
+            return 0
+        collected_at = datetime.now(timezone.utc)
         count = await _save_items(session, source_config, items, collected_at)
-        await _update_source_status(session, source_name, collected_at)
+        source.last_collected_at = collected_at
+        source.status = "active"
+        await session.flush()
+        await session.execute(text("""
+            INSERT INTO hourly_observations (item_id, hour)
+            SELECT id, date_trunc('hour', collected_at) FROM hot_items
+            WHERE source = :source AND collected_at = :collected_at
+            ON CONFLICT DO NOTHING
+        """), {"source": source_name, "collected_at": collected_at})
         await session.commit()
 
     # Generate AI keywords for new items (best-effort, non-blocking failures)
     if count > 0:
         try:
-            await _enrich_ai_keywords(source_name, collected_at)
+            await enrich_keywords(source_name=source_name, collected_at=collected_at)
         except Exception:
             logger.warning("AI keyword enrichment failed for %s, skipping", source_name)
 
@@ -142,7 +153,7 @@ async def _save_items(
     count = 0
 
     for item in items:
-        # Check for existing item by source + url in last 24 hours
+        # Keep one entry per source and URL for each UTC calendar day.
         existing = await session.execute(
             select(HotItem).where(
                 and_(
@@ -152,7 +163,7 @@ async def _save_items(
                         hour=0, minute=0, second=0, microsecond=0
                     ),
                 )
-            )
+            ).order_by(HotItem.id.desc()).limit(1)
         )
         existing_item = existing.scalar_one_or_none()
 
@@ -178,78 +189,60 @@ async def _save_items(
     return count
 
 
-async def _update_source_status(
-    session: AsyncSession,
-    source_name: str,
-    collected_at: datetime,
-) -> None:
-    """Update the source record with last collection time."""
-    result = await session.execute(
-        select(Source).where(Source.name == source_name)
-    )
-    source = result.scalar_one_or_none()
-
-    if source:
-        source.last_collected_at = collected_at
-        source.status = "active"
-
-
-async def _enrich_ai_keywords(source_name: str, collected_at: datetime) -> None:
-    """Enrich newly collected items with AI-generated keywords."""
+async def enrich_keywords(
+    *, source_name: str | None = None, collected_at: datetime | None = None,
+    limit: int | None = None,
+) -> dict[str, int]:
+    """Release the DB connection while waiting for the keyword provider."""
     from app.services.ai.keyword_extractor import extract_keywords
 
+    query = select(HotItem.id, HotItem.title).where(HotItem.keywords.is_(None))
+    if source_name is not None:
+        query = query.where(HotItem.source == source_name, HotItem.collected_at == collected_at)
+        query = query.order_by(HotItem.rank.asc().nullslast())
+    else:
+        query = query.order_by(HotItem.collected_at.desc())
     async with async_session() as session:
-        result = await session.execute(
-            select(HotItem)
-            .where(
-                and_(
-                    HotItem.source == source_name,
-                    HotItem.collected_at == collected_at,
-                    HotItem.keywords.is_(None),
+        items = (await session.execute(query.limit(limit))).all()
+
+    success = errors = 0
+    for item in items:
+        try:
+            keywords = await extract_keywords(item.title)
+            async with async_session.begin() as session:
+                await session.execute(
+                    update(HotItem).where(HotItem.id == item.id, HotItem.keywords.is_(None))
+                    .values(keywords=keywords)
                 )
-            )
-            .order_by(HotItem.rank.asc().nullslast())
-        )
-        items = result.scalars().all()
-
-        for item in items:
-            try:
-                kw = await extract_keywords(item.title)
-                item.keywords = kw
-            except Exception:
-                logger.debug("Keyword extraction failed for item %d", item.id)
-
-        await session.commit()
+            success += 1
+        except Exception:
+            errors += 1
+            logger.debug("Keyword extraction failed for item %d", item.id, exc_info=True)
+    return {"total": len(items), "success": success, "errors": errors}
 
 
 async def _enrich_embeddings(source_name: str, collected_at: datetime) -> None:
-    """Generate embeddings for newly collected items that don't have them yet."""
-    from app.services.ai.llm_client import get_embeddings_batch
+    from app.services.ai.embedder import get_embeddings_batch
     from app.services.kb_service import build_embedding_text
 
+    query = select(
+        HotItem.id, HotItem.title, HotItem.summary,
+        HotItem.raw_data["summary"].as_string().label("raw_summary"),
+    ).where(
+        HotItem.source == source_name, HotItem.collected_at == collected_at,
+        HotItem.embedding.is_(None),
+    )
     async with async_session() as session:
-        result = await session.execute(
-            select(HotItem)
-            .where(
-                and_(
-                    HotItem.source == source_name,
-                    HotItem.collected_at == collected_at,
-                    HotItem.embedding.is_(None),
-                )
+        items = (await session.execute(query)).all()
+
+    if not items:
+        return
+    texts = [build_embedding_text(item.title, item.raw_summary or item.summary) for item in items]
+    embeddings = await get_embeddings_batch(texts)
+    async with async_session.begin() as session:
+        for item, embedding in zip(items, embeddings, strict=True):
+            await session.execute(
+                update(HotItem).where(HotItem.id == item.id, HotItem.embedding.is_(None))
+                .values(embedding=embedding)
             )
-        )
-        items = result.scalars().all()
-
-        if not items:
-            return
-
-        texts = [build_embedding_text(item.title, item.summary) for item in items]
-        try:
-            embeddings = await get_embeddings_batch(texts)
-            for item, emb in zip(items, embeddings):
-                item.embedding = emb
-            await session.commit()
-            logger.info("Generated embeddings for %d items from %s", len(items), source_name)
-        except Exception:
-            logger.warning("Embedding generation failed for %s batch", source_name)
-            await session.rollback()
+    logger.info("Generated embeddings for %d items from %s", len(items), source_name)

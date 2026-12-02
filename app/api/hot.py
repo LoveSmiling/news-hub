@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, func, desc
+from sqlalchemy.orm import aliased
+from sqlalchemy import true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
@@ -22,46 +24,25 @@ async def get_all_hot(
     db: AsyncSession = Depends(get_db),
 ):
     """Get the latest hot items grouped by source."""
-    # Get all sources
-    source_query = select(Source)
+    latest = (select(func.max(HotItem.collected_at)).where(HotItem.source == Source.name)
+              .correlate(Source).scalar_subquery())
+    batch = (select(HotItem).where(HotItem.source == Source.name, HotItem.collected_at == latest)
+             .order_by(HotItem.rank, HotItem.id).limit(50).correlate(Source).lateral())
+    item = aliased(HotItem, batch)
+    query = (select(Source, item).join_from(Source, batch, true())
+             .where(Source.status != "disabled").order_by(Source.name, item.rank, item.id))
     if category:
-        source_query = source_query.where(Source.category == category)
-    result = await db.execute(source_query)
-    sources = result.scalars().all()
+        query = query.where(Source.category == category)
 
-    grouped = []
-    for source in sources:
-        items_query = (
-            select(HotItem)
-            .where(HotItem.source == source.name)
-            .order_by(desc(HotItem.collected_at), HotItem.rank)
-        )
-
-        # Get the latest collected_at for this source
-        latest_query = select(func.max(HotItem.collected_at)).where(
-            HotItem.source == source.name
-        )
-        latest_result = await db.execute(latest_query)
-        latest_time = latest_result.scalar()
-
-        if latest_time:
-            items_query = items_query.where(HotItem.collected_at == latest_time)
-
-        items_result = await db.execute(items_query.limit(50))
-        items = items_result.scalars().all()
-
-        if items:
-            grouped.append(
-                GroupedHotResponse(
-                    source=source.name,
-                    display_name=source.display_name,
-                    category=source.category,
-                    last_collected_at=source.last_collected_at,
-                    items=[HotItemResponse.model_validate(item) for item in items],
-                )
+    grouped = {}
+    for source, row in (await db.execute(query)).all():
+        if source.name not in grouped:
+            grouped[source.name] = GroupedHotResponse(
+                source=source.name, display_name=source.display_name, category=source.category,
+                last_collected_at=source.last_collected_at, items=[],
             )
-
-    return grouped
+        grouped[source.name].items.append(HotItemResponse.model_validate(row))
+    return list(grouped.values())
 
 
 @router.get("/{source}", response_model=PaginatedResponse)

@@ -117,6 +117,8 @@ OLLAMA_URL=http://localhost:11434
 OLLAMA_MODEL=qwen2.5:7b
 ```
 
+工作台使用共享管理员密钥。在 `.env` 设置 `ADMIN_TOKEN`（可用 `openssl rand -hex 32` 生成），重启后在工作台解锁页输入。密钥只保存在当前标签页的会话存储，锁定工作台即可清除。管理 API 使用 `Authorization: Bearer <ADMIN_TOKEN>`，未配置密钥时管理接口关闭。公开阅读页面通过 `/api/directory` 获取来源列表。生产环境请通过 HTTPS 反向代理访问前端。
+
 ### 3. 启动服务
 
 ```bash

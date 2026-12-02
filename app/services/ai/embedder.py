@@ -89,6 +89,11 @@ async def get_embeddings_batch(
             input=texts,
             model=use_model,
         )
+        ordered = sorted(response.data, key=lambda row: row.index)
+        if [row.index for row in ordered] != list(range(len(texts))):
+            raise ValueError("Embedding provider returned an incomplete batch")
+        if any(len(row.embedding) != EMBED_DIM for row in ordered):
+            raise ValueError(f"Embedding model must return {EMBED_DIM} dimensions")
         usage = response.usage
         await log_usage(
             action="embedding_batch",
@@ -101,7 +106,7 @@ async def get_embeddings_batch(
             success=True,
             meta={**(log_meta or {}), "batch_size": len(texts)},
         )
-        return [item.embedding for item in response.data]
+        return [item.embedding for item in ordered]
     except Exception as e:
         await log_usage(
             action="embedding_batch",

@@ -45,7 +45,9 @@ async def get_recommendations(
     items = result.scalars().all()
 
     # Cold start: if no results with category filter, fall back to all
+    strategy = "category_filter" if categories else "cold_start"
     if not items and categories:
+        strategy = "cold_start"
         fallback_query = (
             select(HotItem)
             .where(HotItem.collected_at >= since)
@@ -61,5 +63,5 @@ async def get_recommendations(
 
     return {
         "items": [HotItemResponse.model_validate(it) for it in items],
-        "strategy": "category_filter" if categories else "cold_start",
+        "strategy": strategy,
     }

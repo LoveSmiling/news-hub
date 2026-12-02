@@ -111,7 +111,7 @@
               <n-thing>
                 <template #header>
                   <n-space :size="8" align="center">
-                    <n-a :href="item.url" target="_blank">{{ item.title }}</n-a>
+                    <n-a :href="articleLink(item.url)" target="_blank">{{ item.title }}</n-a>
                     <n-tag type="info" size="small" round>
                       {{ (item.score * 100).toFixed(1) }}%
                     </n-tag>
@@ -142,6 +142,8 @@
 </template>
 
 <script setup lang="ts">
+import { articleLink } from '../api/articleLink'
+import { apiFetch } from '../api/access'
 import { ref, computed, onMounted, onUnmounted, h } from 'vue'
 import {
   NH2, NCard, NSpace, NStatistic, NProgress, NButton, NInput, NInputNumber,
@@ -176,7 +178,7 @@ const sourceColumns: DataTableColumns<SourceStat> = [
 async function fetchStats() {
   statsLoading.value = true
   try {
-    const res = await fetch('/api/kb/stats')
+    const res = await apiFetch('/kb/stats')
     if (res.ok) stats.value = await res.json()
   } catch { /* ignore */ }
   statsLoading.value = false
@@ -212,7 +214,7 @@ function startPolling(taskId: string) {
   stopPolling()
   pollTimer = setInterval(async () => {
     try {
-      const res = await fetch(`/api/kb/tasks/${taskId}`)
+      const res = await apiFetch(`/kb/tasks/${taskId}`)
       if (res.ok) {
         const data: TaskInfo = await res.json()
         currentTask.value = data
@@ -236,7 +238,7 @@ function stopPolling() {
 
 async function startTask(type: string) {
   try {
-    const res = await fetch('/api/kb/tasks', {
+    const res = await apiFetch('/kb/tasks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type }),
@@ -284,7 +286,7 @@ async function handleSearch() {
   searchLoading.value = true
   searchDone.value = false
   try {
-    const res = await fetch('/api/kb/search', {
+    const res = await apiFetch('/kb/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: q, limit: searchLimit.value }),

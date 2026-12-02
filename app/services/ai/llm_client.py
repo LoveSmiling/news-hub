@@ -10,11 +10,16 @@ logger = logging.getLogger(__name__)
 _clients: dict[tuple[str, str | None], AsyncOpenAI] = {}
 
 
+def provider_url(base: str) -> str:
+    base = base.rstrip("/")
+    return base if base.endswith("/v1") else f"{base}/v1"
+
+
 def _make_client(api_base: str, api_key: str | None) -> AsyncOpenAI:
     key = (api_base, api_key)
     if key not in _clients:
         _clients[key] = AsyncOpenAI(
-            base_url=f"{api_base.rstrip('/')}/v1",
+            base_url=provider_url(api_base),
             api_key=api_key or "no-key",
         )
     return _clients[key]

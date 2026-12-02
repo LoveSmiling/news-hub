@@ -1,3 +1,6 @@
+from apscheduler.triggers.cron import CronTrigger
+from sqlalchemy.exc import IntegrityError
+
 import time
 import logging
 from datetime import datetime, timezone
@@ -7,6 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.auth import require_admin
 from app.config import settings
 from app.db.database import get_db
 from app.models.source import Source
@@ -25,6 +29,21 @@ from app.spiders.base import SourceConfig
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/sources", tags=["sources"])
+
+
+directory_router = APIRouter(prefix="/api", tags=["directory"])
+
+
+@directory_router.get("/directory")
+async def source_directory(db: AsyncSession = Depends(get_db)):
+    rows = await db.execute(select(Source.name, Source.display_name, Source.category)
+                            .where(Source.status != "disabled").order_by(Source.category, Source.name))
+    return rows.mappings().all()
+
+
+@directory_router.get("/admin/session", dependencies=[Depends(require_admin)])
+async def verify_admin():
+    return {"authenticated": True}
 
 
 @router.get("/categories", response_model=list[str])
@@ -110,52 +129,34 @@ async def import_sources(body: SourceImportRequest, db: AsyncSession = Depends(g
     updated = 0
     errors: list[SourceImportError] = []
 
+    changed = {}
     for item in body.sources:
         try:
-            result = await db.execute(select(Source).where(Source.name == item.name))
-            existing = result.scalar_one_or_none()
-
-            if existing:
-                old_schedule = existing.schedule
-                old_status = existing.status
-                existing.display_name = item.display_name
-                existing.category = item.category
-                existing.type = item.type
-                existing.route = item.route
-                existing.url = item.url
-                existing.schedule = item.schedule
-                existing.max_items = item.max_items
-                existing.status = item.status
-                updated += 1
-
-                # Sync scheduler if schedule or status changed
-                if item.status == "disabled":
-                    remove_source_job(existing.name)
-                elif old_schedule != item.schedule or old_status != item.status:
-                    register_source_job(existing)
-            else:
-                source = Source(
-                    name=item.name,
-                    display_name=item.display_name,
-                    category=item.category,
-                    type=item.type,
-                    route=item.route,
-                    url=item.url,
-                    schedule=item.schedule,
-                    max_items=item.max_items,
-                    status=item.status,
-                )
-                db.add(source)
+            CronTrigger.from_crontab(item.schedule)
+            async with db.begin_nested():
+                row = await db.scalar(select(Source).where(Source.name == item.name))
+                is_new = row is None
+                if is_new:
+                    row = Source(**item.model_dump())
+                    db.add(row)
+                else:
+                    for field, value in item.model_dump(exclude={"name"}).items():
+                        setattr(row, field, value)
+                await db.flush()
+            changed[item.name] = row
+            if is_new:
                 created += 1
-
-                # Register scheduler for new active sources
-                if item.status == "active":
-                    await db.flush()
-                    register_source_job(source)
-        except Exception as e:
-            errors.append(SourceImportError(name=item.name, error=str(e)))
+            else:
+                updated += 1
+        except (ValueError, IntegrityError) as exc:
+            errors.append(SourceImportError(name=item.name, error=str(exc)))
 
     await db.commit()
+    for row in changed.values():
+        if row.status == "disabled":
+            remove_source_job(row.name)
+        else:
+            register_source_job(row)
     return SourceImportResponse(created=created, updated=updated, errors=errors)
 
 

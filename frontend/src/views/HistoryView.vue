@@ -30,16 +30,15 @@
         </n-text>
 
         <div class="history-list">
-          <div
+          <a
             v-for="(item, index) in items"
             :key="item.id"
-            class="history-item"
-            @click="openLink(item.url)"
+            class="history-item" :href="articleLink(item.url)" target="_blank" rel="noopener noreferrer"
           >
-            <span class="item-rank" :class="rankClass(index)">{{ index + 1 }}</span>
+            <span class="item-rank" :class="rankClass(index)">{{ item.rank ?? ((currentPage - 1) * pageSize + index + 1) }}</span>
             <span class="item-title" :title="item.title">{{ item.title }}</span>
             <span v-if="item.hot_value" class="item-hot">{{ item.hot_value }}</span>
-          </div>
+          </a>
         </div>
 
         <div class="pagination" v-if="total > pageSize">
@@ -59,16 +58,17 @@
 </template>
 
 <script setup lang="ts">
+import { articleLink } from '../api/articleLink'
 import { ref, computed, onMounted } from 'vue'
 import {
   NSelect, NDatePicker, NSpin, NEmpty, NText, NPagination, NSpace,
 } from 'naive-ui'
 import {
-  fetchSources, fetchHistory, fetchAvailableDates,
-  type HotItem, type SourceInfo,
+  fetchDirectory, fetchHistory, fetchAvailableDates,
+  type HotItem, type DirectorySource,
 } from '../api'
 
-const sources = ref<SourceInfo[]>([])
+const sources = ref<DirectorySource[]>([])
 const selectedSource = ref<string | null>(null)
 const selectedDate = ref<number | null>(null)
 const availableDates = ref<Set<string>>(new Set())
@@ -77,6 +77,7 @@ const total = ref(0)
 const currentPage = ref(1)
 const pageSize = 50
 const loading = ref(false)
+let requestId = 0
 
 const sourceOptions = computed(() =>
   sources.value.map(s => ({ label: s.display_name, value: s.name }))
@@ -91,9 +92,14 @@ function formatDate(ts: number) {
   return new Date(ts).toLocaleDateString('zh-CN')
 }
 
+function calendarDate(ts: number) {
+  const date = new Date(ts)
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-')
+}
+
 function isDateDisabled(ts: number) {
   if (availableDates.value.size === 0) return false
-  const d = new Date(ts).toISOString().slice(0, 10)
+  const d = calendarDate(ts)
   return !availableDates.value.has(d)
 }
 
@@ -104,18 +110,21 @@ function rankClass(index: number) {
   return ''
 }
 
-function openLink(url: string) {
-  if (url) window.open(url, '_blank', 'noopener,noreferrer')
-}
+
 
 async function onSourceChange(source: string) {
-  selectedSource.value = source
+  requestId++
+  loading.value = false
+  selectedDate.value = null
   items.value = []
   total.value = 0
-  selectedDate.value = null
+  currentPage.value = 1
+  selectedSource.value = source
+  availableDates.value = new Set()
   // Load available dates for this source
   try {
     const res = await fetchAvailableDates(source)
+    if (source !== selectedSource.value) return
     availableDates.value = new Set(res.dates)
     // Auto-select the most recent date
     if (res.dates.length > 0) {
@@ -137,22 +146,24 @@ async function onDateChange() {
 
 async function fetchData() {
   if (!selectedSource.value || !selectedDate.value) return
+  const request = ++requestId
   loading.value = true
   try {
-    const dateStr = new Date(selectedDate.value).toISOString().slice(0, 10)
+    const dateStr = calendarDate(selectedDate.value)
     const res = await fetchHistory(selectedSource.value, dateStr, currentPage.value, pageSize)
+    if (request !== requestId) return
     items.value = res.items
     total.value = res.total
   } catch (e) {
     console.error('Failed to load history:', e)
   } finally {
-    loading.value = false
+    if (request === requestId) loading.value = false
   }
 }
 
 onMounted(async () => {
   try {
-    sources.value = await fetchSources()
+    sources.value = await fetchDirectory()
   } catch (e) {
     console.error('Failed to load sources:', e)
   }
@@ -252,4 +263,7 @@ onMounted(async () => {
   justify-content: center;
   margin-top: 24px;
 }
+.history-hero { border:0; background:transparent; padding:0; margin-bottom:24px; }
+.history-hero h2 { font-size:clamp(28px,3vw,44px); letter-spacing:-.05em; }
+.history-item { color:inherit; text-decoration:none; }
 </style>

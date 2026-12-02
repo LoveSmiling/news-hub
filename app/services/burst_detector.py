@@ -7,7 +7,7 @@ import logging
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import async_session
@@ -126,18 +126,11 @@ async def get_hot_value_trend(
 
     async with async_session() as session:
         result = await session.execute(
-            select(
-                func.date_trunc("hour", HotItem.collected_at).label("hour"),
-                func.count().label("item_count"),
-            )
-            .where(
-                and_(
-                    HotItem.source == source,
-                    HotItem.collected_at >= since,
-                )
-            )
-            .group_by("hour")
-            .order_by("hour")
+            text("""SELECT o.hour, count(*) AS item_count
+                    FROM hourly_observations o JOIN hot_items h ON h.id = o.item_id
+                    WHERE h.source = :source AND o.hour >= date_trunc('hour', CAST(:since AS timestamptz))
+                    GROUP BY o.hour ORDER BY o.hour"""),
+            {"source": source, "since": since},
         )
         rows = result.all()
 

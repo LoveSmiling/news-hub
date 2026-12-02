@@ -10,6 +10,7 @@ services:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-newshub}:${POSTGRES_PASSWORD:-newshub123}@db:5432/${POSTGRES_DB:-newshub}
+      - ADMIN_TOKEN=${ADMIN_TOKEN:-}
       - RSSHUB_URL=http://rsshub:1200
     volumes:
       - ./app:/app/app

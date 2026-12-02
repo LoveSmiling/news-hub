@@ -33,7 +33,7 @@
               <div v-for="item in topic.items" :key="item.id" class="topic-item">
                 <n-tag size="tiny" :bordered="false">{{ item.source }}</n-tag>
                 <a
-                  :href="item.url"
+                  :href="articleLink(item.url)"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="topic-link"
@@ -60,7 +60,7 @@
     </n-card>
 
     <!-- Hot Curve -->
-    <n-card title="热度趋势曲线" size="small">
+    <n-card title="每小时在榜条目数" size="small">
       <template #header-extra>
         <n-select
           v-model:value="curveSource"
@@ -82,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import { articleLink } from '../api/articleLink'
 import { ref, computed, onMounted, h } from 'vue'
 import {
   NSpace, NH2, NCard, NTag, NText, NEmpty, NSpin, NSelect, NDataTable,
@@ -91,8 +92,8 @@ import { use } from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { fetchTrends, fetchBursts, fetchHotCurve, fetchSources } from '../api'
-import type { SourceInfo } from '../api'
+import { fetchTrends, fetchBursts, fetchHotCurve, fetchDirectory } from '../api'
+import type { DirectorySource } from '../api'
 
 use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
@@ -104,7 +105,7 @@ const topics = ref<any[]>([])
 const bursts = ref<any[]>([])
 const curveData = ref<any[]>([])
 const curveSource = ref<string | null>(null)
-const sources = ref<SourceInfo[]>([])
+const sources = ref<DirectorySource[]>([])
 
 const hourOptions = [
   { label: '6小时', value: 6 },
@@ -188,7 +189,7 @@ async function loadCurve() {
 
 onMounted(async () => {
   const [s] = await Promise.all([
-    fetchSources(),
+    fetchDirectory(),
     loadTrends(),
     loadBursts(),
   ])

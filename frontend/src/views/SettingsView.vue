@@ -145,7 +145,7 @@
     </n-card>
 
     <!-- Add/Edit Dialog -->
-    <n-modal v-model:show="showDialog" preset="card" :title="editingId ? '编辑 AI 配置' : '添加 AI 配置'" style="width: 520px" :mask-closable="false">
+    <n-modal v-model:show="showDialog" preset="card" :title="editingId ? '编辑 AI 配置' : '添加 AI 配置'" style="width: min(520px, 94vw)" :mask-closable="false">
       <n-form label-placement="left" label-width="90" :model="form">
         <n-form-item label="名称" required>
           <n-input v-model:value="form.name" placeholder="如: GPT-4o, 本地Ollama" />
