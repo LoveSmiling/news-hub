@@ -13,6 +13,24 @@ export interface HotItem {
   collected_at: string
 }
 
+export interface ArticleMediaBlock {
+  kind: 'image' | 'video' | 'bilibili'
+  url: string
+  alt: string
+  poster: string | null
+}
+
+export interface Article extends HotItem {
+  source_display_name: string
+  content: string
+  content_kind: 'body' | 'excerpt' | 'unavailable'
+  blocks: ({ kind: 'text'; text: string } | ArticleMediaBlock)[]
+}
+
+export async function fetchArticle(id: number, signal: AbortSignal): Promise<Article> {
+  return (await api.get(`/hot/items/${id}`, { signal })).data
+}
+
 export interface SourceInfo {
   id: number
   name: string
@@ -91,7 +109,7 @@ export async function fetchAvailableDates(source: string): Promise<{ source: str
 }
 
 export async function generateSummary(itemId: number): Promise<{ id: number; summary: string }> {
-  const { data } = await api.post(`/ai/summary/${itemId}`)
+  const { data } = await api.post(`/ai/summary/${itemId}`, null, { timeout: 60000 })
   return data
 }
 

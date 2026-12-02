@@ -1,7 +1,5 @@
-from datetime import datetime, timezone
-
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, func, desc
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, func
 from sqlalchemy.orm import aliased
 from sqlalchemy import true
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,12 +8,40 @@ from app.db.database import get_db
 from app.models.hot_item import HotItem
 from app.models.source import Source
 from app.api.schemas import (
+    ArticleResponse,
     GroupedHotResponse,
     HotItemResponse,
     PaginatedResponse,
 )
+from app.services.article_media import reader_blocks
+from app.services.content_service import article_content, summary_content_hash
 
 router = APIRouter(prefix="/api/hot", tags=["hot"])
+
+
+@router.get("/items/{item_id}", response_model=ArticleResponse)
+async def get_article(item_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(HotItem, Source.display_name)
+        .outerjoin(Source, Source.name == HotItem.source)
+        .where(HotItem.id == item_id)
+    )
+    row = result.one_or_none()
+    if row is None:
+        raise HTTPException(404, "未找到该条新闻")
+
+    item, display_name = row
+    content, kind = article_content(item.title, item.raw_data)
+    details = HotItemResponse.model_validate(item).model_dump()
+    if not content or item.summary_content_hash != summary_content_hash(item.title, content):
+        details["summary"] = None
+    return ArticleResponse(
+        **details,
+        source_display_name=display_name or item.source,
+        content=content,
+        content_kind=kind,
+        blocks=reader_blocks(item.raw_data, item.url, content, kind),
+    )
 
 
 @router.get("", response_model=list[GroupedHotResponse])

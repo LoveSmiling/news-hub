@@ -168,10 +168,14 @@ async def _save_items(
         existing_item = existing.scalar_one_or_none()
 
         if existing_item:
-            # Update rank and hot_value if changed
             existing_item.rank = item.rank
             existing_item.hot_value = item.hot_value
             existing_item.collected_at = collected_at
+            if item.raw_data:
+                existing_item.raw_data = {
+                    **(existing_item.raw_data or {}),
+                    **{key: value for key, value in item.raw_data.items() if value},
+                }
         else:
             new_item = HotItem(
                 source=config.name,

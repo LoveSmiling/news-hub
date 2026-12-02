@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from apscheduler.triggers.cron import CronTrigger
 from pydantic import AfterValidator, BaseModel, Field
@@ -28,6 +28,25 @@ class HotItemResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class ArticleTextBlock(BaseModel):
+    kind: Literal["text"]
+    text: str
+
+
+class ArticleMediaBlock(BaseModel):
+    kind: Literal["image", "video", "bilibili"]
+    url: str
+    alt: str = ""
+    poster: str | None = None
+
+
+class ArticleResponse(HotItemResponse):
+    source_display_name: str
+    content: str
+    content_kind: Literal["body", "excerpt", "unavailable"]
+    blocks: list[ArticleTextBlock | ArticleMediaBlock]
 
 
 class SourceResponse(BaseModel):

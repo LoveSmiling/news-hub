@@ -4,6 +4,7 @@
     <n-message-provider>
       <n-dialog-provider>
         <NewsLayout />
+        <ArticleDrawer />
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -12,6 +13,7 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import NewsLayout from './layouts/NewsLayout.vue'
+import ArticleDrawer from './components/ArticleDrawer.vue'
 import {
   NConfigProvider,
   NGlobalStyle,

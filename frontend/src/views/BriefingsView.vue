@@ -123,7 +123,7 @@
                 <n-list-item v-for="item in detailData.items" :key="item.id">
                   <n-space :size="8" align="center">
                     <n-tag size="tiny" :bordered="false">{{ item.source_display_name || item.source }}</n-tag>
-                    <n-a :href="articleLink(item.url)" target="_blank">{{ item.title }}</n-a>
+                    <button type="button" class="article-trigger" aria-haspopup="dialog" @click="reader.open(item)">{{ item.title }}</button>
                   </n-space>
                 </n-list-item>
               </n-list>
@@ -188,14 +188,14 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NH2, NH4,
   NSpace, NCard, NButton, NSelect, NInput, NInputNumber, NInputGroup,
   NList, NListItem, NThing, NTag, NText, NSpin, NModal,
-  NDivider, NIcon, NA, NRadioGroup, NRadioButton,
+  NDivider, NIcon, NRadioGroup, NRadioButton,
   useMessage,
 } from 'naive-ui'
 import { SyncOutline as SyncIcon } from '@vicons/ionicons5'
@@ -203,6 +203,7 @@ import { api } from '../api/access'
 import MarkdownIt from 'markdown-it'
 import { fetchSources, createShare, deleteShare } from '../api'
 
+const reader = useArticleReader()
 const message = useMessage()
 const router = useRouter()
 const md = new MarkdownIt()

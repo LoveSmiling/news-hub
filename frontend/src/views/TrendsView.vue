@@ -32,12 +32,9 @@
             <div class="topic-items">
               <div v-for="item in topic.items" :key="item.id" class="topic-item">
                 <n-tag size="tiny" :bordered="false">{{ item.source }}</n-tag>
-                <a
-                  :href="articleLink(item.url)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="topic-link"
-                >{{ item.title }}</a>
+                <button type="button" class="topic-link article-trigger" aria-haspopup="dialog" @click="reader.open(item)">
+                  {{ item.title }}
+                </button>
               </div>
             </div>
           </n-card>
@@ -82,7 +79,7 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { ref, computed, onMounted, h } from 'vue'
 import {
   NSpace, NH2, NCard, NTag, NText, NEmpty, NSpin, NSelect, NDataTable,
@@ -97,6 +94,7 @@ import type { DirectorySource } from '../api'
 
 use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
+const reader = useArticleReader()
 const trendHours = ref(24)
 const trendLoading = ref(false)
 const burstLoading = ref(false)

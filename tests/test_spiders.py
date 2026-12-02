@@ -7,13 +7,15 @@ from app.spiders.rss_spider import RSSSpider
 
 
 SAMPLE_RSS = """<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
     <title>Test Feed</title>
     <item>
       <title>热搜第一条</title>
       <link>https://example.com/1</link>
       <description>描述1</description>
+      <content:encoded><![CDATA[<p>完整正文</p>]]></content:encoded>
+      <enclosure url="https://example.com/story.mp4" length="1000" type="video/mp4"/>
     </item>
     <item>
       <title>热搜第二条</title>
@@ -68,6 +70,10 @@ class TestRSSSpider:
         assert items[0].title == "热搜第一条"
         assert items[0].url == "https://example.com/1"
         assert items[0].rank == 1
+        assert items[0].raw_data["summary"] == "描述1"
+        assert items[0].raw_data["content"] == "<p>完整正文</p>"
+        assert items[0].raw_data["media"][0]["url"] == "https://example.com/story.mp4"
+        assert items[0].raw_data["media"][0]["kind"] == "video"
         assert items[1].title == "热搜第二条"
         assert items[1].rank == 2
 

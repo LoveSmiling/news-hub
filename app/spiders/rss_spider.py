@@ -3,6 +3,7 @@ import logging
 import feedparser
 import httpx
 
+from app.services.article_media import feed_attachments
 from app.spiders.base import BaseSpider, SourceConfig, SpiderItem
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,11 @@ class RSSSpider(BaseSpider):
             if not title or not link.lower().startswith(("http://", "https://")):
                 continue
 
+            content = next(
+                (part.value for part in entry.get("content", [])
+                 if part.get("type", "").startswith("text/") and part.get("value")),
+                "",
+            )
             items.append(
                 SpiderItem(
                     title=title,
@@ -51,6 +57,8 @@ class RSSSpider(BaseSpider):
                     hot_value=self._extract_hot_value(entry),
                     raw_data={
                         "summary": entry.get("summary", ""),
+                        "content": content,
+                        "media": feed_attachments(entry),
                         "published": entry.get("published", ""),
                         "author": entry.get("author", ""),
                     },

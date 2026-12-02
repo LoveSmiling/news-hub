@@ -18,11 +18,13 @@
       <n-spin :show="loading">
         <n-empty v-if="!loading && items.length === 0" description="暂无推荐内容，请先设置偏好" />
         <div v-else class="recommend-list">
-          <div
+          <button
+            type="button"
             v-for="(item, index) in items"
             :key="item.id"
             class="recommend-item"
-            @click="handleClick(item)"
+            aria-haspopup="dialog"
+            @click="reader.open(item)"
           >
             <span class="rec-rank">{{ index + 1 }}</span>
             <div class="rec-content">
@@ -35,7 +37,7 @@
             <n-text depth="3" style="font-size: 12px; flex-shrink: 0">
               {{ item.hot_value || '' }}
             </n-text>
-          </div>
+          </button>
         </div>
       </n-spin>
     </n-card>
@@ -47,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { ref, onMounted } from 'vue'
 import { fetchDirectory } from '../api'
 import { NSpace, NH2, NCard, NTag, NText, NButton, NEmpty, NSpin } from 'naive-ui'
@@ -55,6 +57,7 @@ import type { HotItem } from '../api'
 import { fetchRecommendations } from '../api'
 import { usePreferenceStore } from '../stores/preference'
 
+const reader = useArticleReader()
 const categories = ref<string[]>([])
 async function changePreference(name: string) {
   prefStore.toggleCategory(name)
@@ -80,12 +83,6 @@ async function loadRecommendations() {
   }
 }
 
-function handleClick(item: HotItem) {
-  prefStore.recordRead(item.id)
-  const url = articleLink(item.url)
-  if (url) window.open(url, '_blank', 'noopener,noreferrer')
-}
-
 onMounted(async () => {
   await Promise.all([loadRecommendations(), fetchDirectory().then(rows => {
     categories.value = [...new Set([...prefStore.preferredCategories, ...rows.map(row => row.category || '其他')])]
@@ -101,6 +98,11 @@ onMounted(async () => {
 }
 
 .recommend-item {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   display: flex;
   align-items: flex-start;
   gap: 10px;

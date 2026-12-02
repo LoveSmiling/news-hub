@@ -111,7 +111,7 @@
               <n-thing>
                 <template #header>
                   <n-space :size="8" align="center">
-                    <n-a :href="articleLink(item.url)" target="_blank">{{ item.title }}</n-a>
+                    <button type="button" class="article-trigger" aria-haspopup="dialog" @click="reader.open(item)">{{ item.title }}</button>
                     <n-tag type="info" size="small" round>
                       {{ (item.score * 100).toFixed(1) }}%
                     </n-tag>
@@ -142,16 +142,17 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { apiFetch } from '../api/access'
 import { ref, computed, onMounted, onUnmounted, h } from 'vue'
 import {
   NH2, NCard, NSpace, NStatistic, NProgress, NButton, NInput, NInputNumber,
-  NList, NListItem, NThing, NTag, NText, NA, NEllipsis, NEmpty, NSpin,
+  NList, NListItem, NThing, NTag, NText, NEllipsis, NEmpty, NSpin,
   NCollapse, NCollapseItem, NDataTable, useMessage, useDialog,
   type DataTableColumns,
 } from 'naive-ui'
 
+const reader = useArticleReader()
 const message = useMessage()
 const dialog = useDialog()
 

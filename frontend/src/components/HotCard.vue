@@ -9,37 +9,18 @@
     </template>
     <div ref="scrollRef" class="hot-list-scroll">
       <div class="hot-list">
-        <div
+        <button
           v-for="(item, index) in items"
           :key="item.id"
-          class="hot-item-wrapper"
+          type="button"
+          class="hot-item"
+          aria-haspopup="dialog"
+          @click="reader.open(item)"
         >
-          <button class="hot-item" :aria-expanded="expandedId === item.id" @click="toggleExpand(item.id)">
-            <span class="hot-rank" :class="rankClass(index)">{{ String(item.rank ?? index + 1).padStart(2, '0') }}</span>
-            <span class="hot-title" :title="item.title">{{ item.title }}</span>
-            <span v-if="item.hot_value" class="hot-value">{{ item.hot_value }}</span>
-          </button>
-          <!-- Expanded detail -->
-          <div v-if="expandedId === item.id" class="hot-detail">
-            <div v-if="item.keywords && item.keywords.length" class="hot-keywords">
-              <n-tag v-for="kw in item.keywords" :key="kw" size="tiny" round type="info" style="margin: 0 4px 4px 0">{{ kw }}</n-tag>
-            </div>
-            <div v-if="item.summary" class="hot-summary">{{ item.summary }}</div>
-            <div v-else class="hot-summary-actions">
-              <n-button
-                size="tiny"
-                type="primary"
-                :loading="loadingId === item.id"
-                @click.stop="handleGenerateSummary(item)"
-              >
-                {{ accessToken ? '生成摘要' : '解锁工作台以生成摘要' }}
-              </n-button>
-            </div>
-            <div class="hot-link">
-              <n-button text size="tiny" type="info" @click.stop="openLink(item.url, item.id)">查看原文 →</n-button>
-            </div>
-          </div>
-        </div>
+          <span class="hot-rank" :class="rankClass(index)">{{ String(item.rank ?? index + 1).padStart(2, '0') }}</span>
+          <span class="hot-title" :title="item.title">{{ item.title }}</span>
+          <span v-if="item.hot_value" class="hot-value">{{ item.hot_value }}</span>
+        </button>
         <n-empty v-if="items.length === 0" description="暂无数据" size="small" />
       </div>
     </div>
@@ -54,15 +35,11 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { computed, ref, onMounted } from 'vue'
-import { NCard, NTag, NEmpty, NText, NButton, useMessage } from 'naive-ui'
+import { NCard, NTag, NEmpty, NText } from 'naive-ui'
 import { useOverlayScrollbars } from 'overlayscrollbars-vue'
-import { useRouter } from 'vue-router'
-import { accessToken } from '../api/access'
 import type { HotItem } from '../api'
-import { generateSummary } from '../api'
-import { usePreferenceStore } from '../stores/preference'
 
 const props = defineProps<{
   source: string
@@ -71,11 +48,7 @@ const props = defineProps<{
   items: HotItem[]
 }>()
 
-const router = useRouter()
-const message = useMessage()
-const prefStore = usePreferenceStore()
-const expandedId = ref<number | null>(null)
-const loadingId = ref<number | null>(null)
+const reader = useArticleReader()
 const scrollRef = ref<HTMLElement | null>(null)
 
 const [initScrollbar] = useOverlayScrollbars({
@@ -88,23 +61,6 @@ onMounted(() => {
     initScrollbar({ target: scrollRef.value })
   }
 })
-
-function toggleExpand(id: number) {
-  expandedId.value = expandedId.value === id ? null : id
-}
-
-async function handleGenerateSummary(item: HotItem) {
-  if (!accessToken.value) { await router.push('/chat'); return }
-  loadingId.value = item.id
-  try {
-    const res = await generateSummary(item.id)
-    item.summary = res.summary
-  } catch {
-    message.error('摘要生成失败，请检查工作台权限或模型连接')
-  } finally {
-    loadingId.value = null
-  }
-}
 
 const categoryType = computed(() => {
   const map: Record<string, 'info' | 'success' | 'warning' | 'error'> = {
@@ -136,11 +92,6 @@ function rankClass(index: number) {
   return ''
 }
 
-function openLink(rawUrl: string, itemId?: number) {
-  const url = articleLink(rawUrl)
-  if (itemId) prefStore.recordRead(itemId)
-  if (url) window.open(url, '_blank', 'noopener,noreferrer')
-}
 </script>
 
 <style scoped>
@@ -187,10 +138,6 @@ function openLink(rawUrl: string, itemId?: number) {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.hot-item-wrapper {
-  border-radius: 4px;
 }
 
 .hot-item {
@@ -255,28 +202,6 @@ function openLink(rawUrl: string, itemId?: number) {
   justify-content: flex-end;
 }
 
-.hot-detail {
-  padding: 4px 8px 10px 34px;
-  font-size: 13px;
-}
-
-.hot-keywords {
-  margin-bottom: 4px;
-}
-
-.hot-summary {
-  color: var(--front-text-muted);
-  line-height: 1.5;
-  margin-bottom: 4px;
-}
-
-.hot-summary-actions {
-  margin-bottom: 4px;
-}
-
-.hot-link {
-  text-align: right;
-}
 .hot-card { border-radius:12px; background:var(--front-surface); box-shadow:none; height:auto; align-self:start; }
 .source-heading { display:flex; align-items:center; gap:9px; font-size:16px; font-weight:700; }
 .source-initial { display:grid; place-items:center; height:30px; min-width:30px; border-radius:8px; color:var(--front-accent); background:color-mix(in srgb,var(--front-accent) 10%,transparent); }

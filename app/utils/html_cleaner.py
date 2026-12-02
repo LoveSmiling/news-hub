@@ -5,7 +5,7 @@ import re
 from bs4 import BeautifulSoup
 
 
-def clean_html(html: str | None) -> str:
+def clean_html(html: str | None, *, preserve_paragraphs: bool = False) -> str:
     """Convert HTML content to clean plain text.
 
     - Strips all tags, preserving text content
@@ -35,7 +35,15 @@ def clean_html(html: str | None) -> str:
     for tag in soup.find_all(["video", "audio", "iframe", "source"]):
         tag.decompose()
 
-    text = soup.get_text(separator="\n")
+    if preserve_paragraphs:
+        for tag in soup.find_all(["p", "div", "li", "blockquote", "h1", "h2", "h3", "h4", "tr"]):
+            tag.insert_before("\n\n")
+            tag.insert_after("\n\n")
+        for tag in soup.find_all("br"):
+            tag.replace_with("\n")
+        text = soup.get_text()
+    else:
+        text = soup.get_text(separator="\n")
 
     # Compress whitespace: multiple spaces on a line → single space
     text = re.sub(r"[^\S\n]+", " ", text)

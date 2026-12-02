@@ -56,10 +56,11 @@
           共找到 {{ total }} 条结果
         </n-text>
         <div class="result-list">
-          <a
+          <button
+            type="button"
             v-for="item in results"
             :key="item.id"
-            class="result-item" :href="articleLink(item.url)" target="_blank" rel="noopener noreferrer"
+            class="result-item" aria-haspopup="dialog" @click="reader.open(item)"
           >
             <div class="result-header">
               <n-tag :type="categoryType(item.category)" size="small" round>
@@ -73,7 +74,7 @@
             <div v-if="item.hot_value" class="result-hot">
               <n-text depth="3">热度: {{ item.hot_value }}</n-text>
             </div>
-          </a>
+          </button>
         </div>
 
         <div class="pagination" v-if="total > pageSize">
@@ -93,7 +94,7 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { ref, computed, onMounted } from 'vue'
 import {
   NInput, NInputGroup, NButton, NSelect, NDatePicker,
@@ -102,6 +103,7 @@ import {
 import { SearchOutline as SearchIcon } from '@vicons/ionicons5'
 import { searchHotItems, fetchDirectory, type HotItem, type DirectorySource, type SearchParams } from '../api'
 
+const reader = useArticleReader()
 const keyword = ref('')
 const filterSource = ref<string | null>(null)
 const filterCategory = ref<string | null>(null)
@@ -291,5 +293,5 @@ onMounted(async () => {
 }
 .search-hero { border:0; background:transparent; padding:0; margin-bottom:24px; }
 .search-hero h2 { font-size:clamp(28px,3vw,44px); letter-spacing:-.05em; }
-.result-item { color:inherit; text-decoration:none; }
+.result-item { width:100%; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 </style>

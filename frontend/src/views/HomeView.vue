@@ -7,7 +7,7 @@
     <section v-if="lead" class="lead-panel">
       <div class="lead-story">
         <div class="lead-label"><NIcon><RadioOutline /></NIcon> 最新榜首 <span>{{ lead.group.display_name }}</span></div>
-        <a :href="articleLink(lead.item.url)" target="_blank" rel="noopener noreferrer" @click="pref.recordRead(lead.item.id)">{{ lead.item.title }} <NIcon :size="19"><ArrowForwardOutline /></NIcon></a>
+        <button type="button" class="lead-link" aria-haspopup="dialog" @click="reader.open(lead.item)">{{ lead.item.title }} <NIcon :size="19"><ArrowForwardOutline /></NIcon></button>
         <time>{{ new Date(lead.item.collected_at).toLocaleString('zh-CN', {month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}) }} 采集</time>
       </div>
       <div class="distribution">
@@ -43,16 +43,16 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { NSpin, NEmpty, NIcon } from 'naive-ui'
 import { RadioOutline, RefreshOutline, ArrowForwardOutline } from '@vicons/ionicons5'
-import { usePreferenceStore } from '../stores/preference'
 import draggable from 'vuedraggable'
 import HotCard from '../components/HotCard.vue'
 import { fetchGroupedHot, type GroupedHot } from '../api'
 import { useCardOrderStore } from '../stores/cardOrder'
 
+const reader = useArticleReader()
 const cardOrderStore = useCardOrderStore()
 
 const activeCategory = ref('all')
@@ -62,7 +62,6 @@ const lastRefresh = ref<Date | null>(null)
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 
 const loadError = ref('')
-const pref = usePreferenceStore()
 const distribution = computed(() => {
   const counts = new Map<string, number>()
   for (const group of groups.value) {
@@ -151,8 +150,8 @@ onUnmounted(() => {
 .lead-story { padding:24px clamp(20px,2.5vw,38px); display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:15px; }
 .lead-label { gap:7px; color:#e2ed9d; font-size:12px; font-weight:700; }
 .lead-label span { margin-left:5px; padding-left:12px; border-left:1px solid #8077ac; color:#ddd9f1; font-weight:400; }
-.lead-story a { text-decoration:none; color:white; font:700 clamp(21px,2.1vw,34px)/1.42 var(--app-font); letter-spacing:-.035em; }
-.lead-story a:hover { text-decoration:underline; text-underline-offset:.18em; }
+.lead-link { border:0; background:none; padding:0; cursor:pointer; text-align:left; color:white; font:700 clamp(21px,2.1vw,34px)/1.42 var(--app-font); letter-spacing:-.035em; }
+.lead-link:hover { text-decoration:underline; text-underline-offset:.18em; }
 .lead-story time { font-size:11px; color:#d1cde6; }
 .distribution { padding:20px 25px; align-self:center; border-left:1px solid #655c98; }
 .distribution h2 { font-size:12px; margin:0 0 9px; color:#e5e0f2; }

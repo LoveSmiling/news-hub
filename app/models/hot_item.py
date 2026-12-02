@@ -21,6 +21,7 @@ class HotItem(Base):
     category: Mapped[str | None] = mapped_column(String(50), nullable=True)
     raw_data: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     keywords: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     embedding = mapped_column(Vector(1024), nullable=True)
     collected_at: Mapped[datetime] = mapped_column(

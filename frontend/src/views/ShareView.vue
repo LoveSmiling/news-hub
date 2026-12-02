@@ -38,7 +38,7 @@
           <h2>引用来源</h2>
           <ol>
             <li v-for="(item, i) in briefing.items" :key="i">
-              <a :href="articleLink(item.url)" target="_blank" rel="noopener">{{ item.title }}</a>
+              <button type="button" class="article-trigger" aria-haspopup="dialog" @click="reader.open(item)">{{ item.title }}</button>
               <span class="ref-source"> — {{ item.source_display_name || item.source }}</span>
             </li>
           </ol>
@@ -59,12 +59,13 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import { getSharedBriefing, type SharedBriefing } from '../api'
 
+const reader = useArticleReader()
 const route = useRoute()
 const md = new MarkdownIt()
 

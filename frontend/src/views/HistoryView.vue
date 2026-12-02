@@ -30,15 +30,16 @@
         </n-text>
 
         <div class="history-list">
-          <a
+          <button
+            type="button"
             v-for="(item, index) in items"
             :key="item.id"
-            class="history-item" :href="articleLink(item.url)" target="_blank" rel="noopener noreferrer"
+            class="history-item" aria-haspopup="dialog" @click="reader.open(item)"
           >
             <span class="item-rank" :class="rankClass(index)">{{ item.rank ?? ((currentPage - 1) * pageSize + index + 1) }}</span>
             <span class="item-title" :title="item.title">{{ item.title }}</span>
             <span v-if="item.hot_value" class="item-hot">{{ item.hot_value }}</span>
-          </a>
+          </button>
         </div>
 
         <div class="pagination" v-if="total > pageSize">
@@ -58,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import { articleLink } from '../api/articleLink'
+import { useArticleReader } from '../stores/articleReader'
 import { ref, computed, onMounted } from 'vue'
 import {
   NSelect, NDatePicker, NSpin, NEmpty, NText, NPagination, NSpace,
@@ -68,6 +69,7 @@ import {
   type HotItem, type DirectorySource,
 } from '../api'
 
+const reader = useArticleReader()
 const sources = ref<DirectorySource[]>([])
 const selectedSource = ref<string | null>(null)
 const selectedDate = ref<number | null>(null)
@@ -265,5 +267,5 @@ onMounted(async () => {
 }
 .history-hero { border:0; background:transparent; padding:0; margin-bottom:24px; }
 .history-hero h2 { font-size:clamp(28px,3vw,44px); letter-spacing:-.05em; }
-.history-item { color:inherit; text-decoration:none; }
+.history-item { width:100%; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 </style>

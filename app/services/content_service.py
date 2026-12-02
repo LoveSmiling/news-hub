@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
+from hashlib import sha256
+from typing import Literal, Optional
 
 from sqlalchemy import select, or_, func
 
@@ -14,6 +15,25 @@ from app.models.hot_item import HotItem
 from app.utils.html_cleaner import clean_html, truncate_text
 
 logger = logging.getLogger(__name__)
+
+ArticleContentKind = Literal["body", "excerpt", "unavailable"]
+
+
+def article_content(title: str, raw_data: dict | None) -> tuple[str, ArticleContentKind]:
+    """Prefer the full feed body, with the description as a fallback for older items."""
+    data = raw_data or {}
+    normalized_title = " ".join(clean_html(title).split())
+    for field, kind in (("content", "body"), ("summary", "excerpt")):
+        raw = data.get(field)
+        if isinstance(raw, str):
+            content = clean_html(raw, preserve_paragraphs=True)
+            if content and " ".join(content.split()) != normalized_title:
+                return content, kind
+    return "", "unavailable"
+
+
+def summary_content_hash(title: str, content: str) -> str:
+    return sha256(f"{title}\0{content}".encode()).hexdigest()
 
 
 @dataclass

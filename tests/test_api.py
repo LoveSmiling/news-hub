@@ -5,6 +5,9 @@ from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 from app.config import settings
+from app.db.database import get_db
+from app.models.hot_item import HotItem
+from app.services.content_service import summary_content_hash
 
 
 @pytest.fixture(autouse=True)
@@ -139,6 +142,114 @@ def test_admin_requires_valid_token():
 def test_unconfigured_admin_is_locked(monkeypatch):
     monkeypatch.setattr(settings, "admin_token", "")
     assert TestClient(app).get("/api/admin/session").status_code == 503
+
+
+@pytest.fixture
+def article_db():
+    now = datetime.now(timezone.utc)
+    item = HotItem(
+        id=7, source="test", title="轨道交通扩容", url="https://example.com/news",
+        created_at=now, collected_at=now, summary="轨道交通扩容",
+        raw_data={
+            "summary": "本周公布了扩容计划",
+            "content": "<p>将新增<strong>三条</strong>线路。</p><p>首条将在明年开通。</p>",
+        },
+    )
+    db = AsyncMock()
+    db.execute.return_value = MagicMock()
+    db.execute.return_value.scalar_one_or_none.return_value = item
+    db.execute.return_value.one_or_none.return_value = (item, "示例来源")
+
+    async def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    return item, db
+
+
+def test_article_returns_feed_body_and_hides_legacy_summary(article_db):
+    response = TestClient(app).get("/api/hot/items/7")
+    assert response.status_code == 200
+    details = response.json()
+    assert details["content"] == "将新增三条线路。\n\n首条将在明年开通。"
+    assert details["content_kind"] == "body"
+    assert details["source_display_name"] == "示例来源"
+    assert details["summary"] is None
+
+
+def test_reader_returns_inline_media_and_deduplicates_attachments(article_db):
+    item, _ = article_db
+    item.raw_data = {
+        "content": (
+            '<p>开始段落</p><img src="/news/photo.jpg" alt="现场" onerror="ignored">'
+            '<p>结束段落</p><video poster="/cover.jpg"><source src="//cdn.example.com/story.mp4"></video>'
+            '<img src="javascript:void(0)"><iframe src="https://example.com/embed"></iframe>'
+        ),
+        "media": [
+            {"kind": "image", "url": "https://example.com/news/photo.jpg"},
+            {"kind": "video", "url": "https://cdn.example.com/extra.webm"},
+        ],
+    }
+    response = TestClient(app).get("/api/hot/items/7")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["content"] == "开始段落\n\n现场\n\n结束段落"
+    assert result["blocks"] == [
+        {"kind": "text", "text": "开始段落"},
+        {"kind": "image", "url": "https://example.com/news/photo.jpg", "alt": "现场", "poster": None},
+        {"kind": "text", "text": "结束段落"},
+        {"kind": "video", "url": "https://cdn.example.com/story.mp4", "alt": "", "poster": "https://example.com/cover.jpg"},
+        {"kind": "video", "url": "https://cdn.example.com/extra.webm", "alt": "", "poster": None},
+    ]
+
+
+def test_reader_shows_video_attachment_without_article_text(article_db):
+    item, _ = article_db
+    item.raw_data = {"media": [{"kind": "video", "url": "https://example.com/story.mp4"}]}
+    result = TestClient(app).get("/api/hot/items/7").json()
+    assert not result["content"]
+    assert result["blocks"][0]["url"] == "https://example.com/story.mp4"
+
+
+@pytest.mark.parametrize("host, expected", [("www.bilibili.com", True), ("evil-bilibili.com", False)])
+def test_reader_builds_bilibili_player_only_for_supported_hosts(article_db, host, expected):
+    item, _ = article_db
+    item.url = f"https://{host}/video/BV1B7411m7LV?p=2&redirect=https://example.com/"
+    item.raw_data = None
+    blocks = TestClient(app).get("/api/hot/items/7").json()["blocks"]
+    if expected:
+        assert blocks == [{
+            "kind": "bilibili",
+            "url": "https://player.bilibili.com/player.html?bvid=BV1B7411m7LV&p=2&autoplay=0",
+            "alt": "",
+            "poster": None,
+        }]
+    else:
+        assert blocks == []
+
+
+def test_summary_uses_body_and_replaces_legacy_summary(article_db):
+    item, db = article_db
+    body = "将新增三条线路。\n\n首条将在明年开通。"
+    with patch("app.services.ai.summarizer.chat_completion", new_callable=AsyncMock) as model:
+        model.return_value = "扩容计划新增三条线路，首条预计明年开通。"
+        response = TestClient(app).post("/api/ai/summary/7", headers={"Authorization": "Bearer test-secret"})
+    assert response.status_code == 200
+    assert response.json()["summary"] == model.return_value
+    assert body in model.await_args.kwargs["prompt"]
+    update = db.execute.await_args.args[0].compile().params
+    assert update["summary_content_hash"] == summary_content_hash(item.title, body)
+    db.commit.assert_awaited_once()
+
+
+def test_summary_is_unavailable_if_feed_only_repeats_title(article_db):
+    item, db = article_db
+    item.raw_data = {"summary": f"<p>{item.title}</p>"}
+    with patch("app.api.ai.summarize_single", new_callable=AsyncMock) as summarize:
+        response = TestClient(app).post("/api/ai/summary/7", headers={"Authorization": "Bearer test-secret"})
+    assert response.status_code == 422
+    summarize.assert_not_awaited()
+    db.commit.assert_not_awaited()
 
 
 @pytest.mark.parametrize("path, payload", [
